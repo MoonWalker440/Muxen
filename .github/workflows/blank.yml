@@ -10,7 +10,9 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: "8.11.1" }
+        with: { gradle-version: "9.9.4" }
+      - name: Android SDK packages
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
       - name: Find the project (unzips SubExtractor.zip if needed)
         run: |
           root=.
@@ -25,7 +27,15 @@ jobs:
             find . -path ./.git -prune -o -type f -print
             exit 1
           fi
-          echo "PROJECT=$dir" >> "$GITHUB_ENV"
+          echo "PROJECT=$(cd "$dir" && pwd)" >> "$GITHUB_ENV"
+      - name: Fetch muxing tools
+        run: |
+          git init -q /tmp/tools
+          cd /tmp/tools
+          git fetch -q --depth 1 https://github.com/AnantoArafin/mkvforge-android b51c2804bff28eea0bb34abb3c8964b87a1d3876
+          git checkout -q FETCH_HEAD -- app/src/main/jniLibs
+          mkdir -p "$PROJECT/app/src/main"
+          cp -r app/src/main/jniLibs "$PROJECT/app/src/main/"
       - name: Download models
         run: |
           base=https://huggingface.co/PaddlePaddle
@@ -42,6 +52,6 @@ jobs:
         run: gradle -p "$PROJECT" testDebugUnitTest assembleDebug --stacktrace
       - uses: actions/upload-artifact@v4
         with:
-          name: SubExtractor-apk
+          name: Muxen-apk
           path: ${{ env.PROJECT }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
