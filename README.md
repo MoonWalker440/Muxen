@@ -1,69 +1,95 @@
-# Muxen
+# 🎬 Muxen
 
-A video toolbox for Android: mux, sync, convert and subtitle your files on the phone itself.
+<p align="center">
+  <strong>Your all-in-one video toolbox, right in your pocket.</strong><br>
+  Mux, sync, convert, extract, translate and manage your media — directly on Android.
+</p>
 
-**Android 9+ · arm64 · Material 3 with AMOLED black · GPL-2.0-or-later**
+<p align="center">
+  <img src="https://img.shields.io/badge/Platform-Android-green?logo=android" alt="Android">
+  <img src="https://img.shields.io/badge/Android-9%2B-brightgreen" alt="Android 9+">
+  <img src="https://img.shields.io/badge/Architecture-arm64-blue" alt="arm64">
+  <img src="https://img.shields.io/badge/Design-Material%203%20%7C%20AMOLED%20Black-8A2BE2" alt="Material 3 AMOLED">
+  <img src="https://img.shields.io/badge/License-GPL--2.0--or--later-orange" alt="GPL-2.0-or-later">
+</p>
 
-No computer is needed. Video files are processed on the device. Translation, link downloads and uploads use the internet.
+> **Muxen is a modification of [MKV Forge](https://github.com/AnantoArafin/mkvforge-android).**
+> It builds on the original project with its own features, workflow and refinements. Huge credit to [AnantoArafin](https://github.com/AnantoArafin) for the original work.
 
-## Muxing
-- Add, remove and reorder tracks; edit languages, names, default and forced flags
-- Edit metadata, chapters and attachments; extract any track
-- Convert containers without re-encoding
-- **Presets:** keep your preferred audio and subtitle languages in one tap
-- **Batch mux:** match a season's episodes with their subtitles by name
-- **Font finder:** attach the fonts that styled `.ass` subtitles need
-- **Pre-mux check:** missing fonts, missing languages, duplicate default tracks
-- **Rename by template:** `{show} - S{s}E{e} [{res}]`
+No computer required. Your media is processed right on your device. Internet access is used for translation, link downloads and uploads.
 
-## Sync and timing
-- **Auto sync:** line subtitles up with the speech in the video
-- **Audio delay finder:** find the offset between two releases and mux the audio with it
-- **Frame rate fix:** convert between 23.976, 24 and 25 fps, plus a manual shift
+---
 
-## Video and audio
-- Trim and split at keyframes without re-encoding
-- Join parts or episodes
-- Screenshot grid and sample clip
-- Convert audio to AAC or Opus (stereo)
-- Compress to a target size such as 500 MB
-- Burn subtitles into the picture
-- Erase burned-in (hard) subtitles
+## ✨ Features
 
-## Subtitles
-- Extract hard subtitles to `.srt` with on-device OCR (Chinese, Japanese, Korean and more)
-- Translate extracted or existing `.srt`, `.vtt` and `.ass` files (free Google service, or AI with your own key)
-- Editor with the video frame beside each line; unsure lines are marked
-- Find and replace with regular expressions; remove adverts and `[sound]` descriptions
-- Two languages in one file
-- Name glossary for consistent translation across a season
-- Read Blu-ray picture subtitles (PGS) into text
+### 🧩 Muxing & track management
+- Add, remove and reorder tracks; edit languages, names, default and forced flags.
+- Manage metadata, chapters and attachments, or extract any track.
+- Convert containers without re-encoding.
+- **🎛️ Presets:** keep your preferred audio and subtitle languages one tap away.
+- **📦 Batch mux:** match a season's episodes with subtitles by filename.
+- **🔤 Font finder:** attach fonts required by styled `.ass` subtitles.
+- **🩺 Pre-mux check:** detect missing fonts, missing languages and duplicate default tracks.
+- **✍️ Rename by template:** `{show} - S{s}E{e} [{res}]`
 
-## Links, files and sharing
-- Paste or share a link: direct links, Pixeldrain, GoFile, Google Drive, Dropbox
-- Inspect, mux or extract from a link; take only the tracks you need
-- Download queue with pause, resume, Wi-Fi only and night-only rules
-- One tap: link → extract subtitles → translate → mux
-- Built-in player for files and links
-- Upload to GoFile, Pixeldrain (API key) or Telegram (your bot, files up to 50 MB)
-- MediaInfo report to copy, share or save
-- CRC32 and SHA-256 verification
-- Side-by-side comparison of two releases
+### ⏱️ Sync & timing
+- **🤖 Auto sync:** align subtitles with speech in the video.
+- **🎧 Audio delay finder:** calculate the offset between two releases and mux the audio with it.
+- **🎞️ Frame-rate fix:** convert between 23.976, 24 and 25 fps, with an option for manual shifting.
 
-## Limits
+### 🎥 Video & audio tools
+- ✂️ Trim and split at keyframes without re-encoding.
+- 🔗 Join video parts or episodes.
+- 🖼️ Generate screenshot grids and sample clips.
+- 🔊 Convert audio to AAC or Opus (stereo).
+- 📉 Compress video to a target size, such as 500 MB.
+- 🔥 Burn subtitles into the video.
+- 🧽 Erase burned-in (hard) subtitles.
+
+### 💬 Subtitle studio
+- 🧠 Extract hard subtitles to `.srt` using on-device OCR (Chinese, Japanese, Korean and more).
+- 🌐 Translate extracted or existing `.srt`, `.vtt` and `.ass` files using a free Google service or AI with your own API key.
+- 📝 Edit subtitles with the video frame beside each line; uncertain lines are marked.
+- 🔎 Find and replace with regular expressions; remove adverts and `[sound]` descriptions.
+- 🌍 Combine two languages in one subtitle file.
+- 📖 Use a name glossary for consistent translations across a season.
+- 💿 Read Blu-ray picture subtitles (PGS) into text.
+
+### 🔗 Links, downloads & sharing
+- 📥 Paste or share links from direct URLs, Pixeldrain, GoFile, Google Drive and Dropbox.
+- 🧰 Inspect, mux or extract from a link — keep only the tracks you need.
+- ⏳ Download queue with pause, resume, Wi-Fi-only and night-only rules.
+- ⚡ **One-tap workflow:** link → extract subtitles → translate → mux.
+- ▶️ Built-in player for local files and links.
+- ☁️ Upload to GoFile, Pixeldrain (API key required) or Telegram (your bot; files up to 50 MB).
+- 📊 Generate MediaInfo reports to copy, share or save.
+- 🔐 Verify files with CRC32 and SHA-256.
+- ⚖️ Compare two releases side by side.
+
+---
+
+## ⚠️ Current limitations
 - DVD (VobSub) picture subtitles are not supported.
-- Erase, burn and compress do not support 10-bit, HDR or rotated video. They re-encode the picture, so they take time.
-- Trim cuts fall on keyframes, not on the exact second.
-- Which audio formats can be converted or matched depends on the phone's decoders (DTS and AC3 often cannot).
+- Erase, burn and compress do not support 10-bit, HDR or rotated video. These operations re-encode the picture and may take time.
+- Trim cuts are made at keyframes, not necessarily at the exact second selected.
+- Audio conversion and matching depend on your phone's decoders; DTS and AC3 may not be supported.
 - Presets and saved API keys are stored in the app's private storage.
 
-## Build with GitHub Actions
-1. Put `SubExtractor.zip` at the top of your repository.
-2. Use the included `build.yml` as `.github/workflows/blank.yml`.
-3. Run the workflow and download the `Muxen-apk` artifact.
+## 🔒 Privacy
+- Text submitted for translation is sent to the translation service you choose.
+- Uploads are sent only to the hosting service you select.
+- Muxen has no built-in analytics of its own.
 
-## Privacy
-Text for translation goes to the translation service you choose. Uploads go only to the host you pick. The app has no analytics of its own.
+## 🙌 Credits & licence
+Muxen is licensed under **GPL-2.0-or-later**.
 
-## Licence and credits
-GPL-2.0-or-later. Built on [MKV Forge](https://github.com/AnantoArafin/mkvforge-android) by AnantoArafin. Uses MKVToolNix, FFmpeg, MediaInfo and ONNX Runtime. See `NOTICE.md` and `LICENSES/`.
+- Original project: [MKV Forge](https://github.com/AnantoArafin/mkvforge-android) by [AnantoArafin](https://github.com/AnantoArafin).
+- Built with: MKVToolNix, FFmpeg, MediaInfo and ONNX Runtime.
+
+See [`NOTICE.md`](NOTICE.md) and [`LICENSES/`](LICENSES/) for notices and third-party licence information.
+
+---
+
+<p align="center">
+  <i>Made for people who love having control over their media. 🎞️</i>
+</p>
