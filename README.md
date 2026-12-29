@@ -66,6 +66,14 @@ No computer required. Your media is processed right on your device. Internet acc
 - 🔐 Verify files with CRC32 and SHA-256.
 - ⚖️ Compare two releases side by side.
 
+### 🧰 Everyday tools
+- **Task center:** every running and finished job in one place, with retry.
+- **Error report:** copy the failure details and log in one tap.
+- **Short test run:** try burn or compress on 30 seconds first.
+- **Save folder:** choose where tool and download results go.
+- Search tools, and pin favourites to the home screen.
+- Back up and restore presets, glossary and choices. API keys are not included.
+
 ---
 
 ## ⚠️ Current limitations

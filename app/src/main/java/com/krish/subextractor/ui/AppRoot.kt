@@ -6,6 +6,7 @@ package com.krish.subextractor.ui
 import com.krish.subextractor.BatchDialog
 import com.krish.subextractor.EditorDialog
 import com.krish.subextractor.PlayerDialog
+import com.krish.subextractor.TasksDialog
 import com.krish.subextractor.ToolJobs
 import com.krish.subextractor.ToolsDialog
 import com.krish.subextractor.Batch
@@ -342,6 +343,7 @@ private fun AppShell(viewModel: AppViewModel) {
     EditorDialog()
     ToolsDialog(askNotifications = { askNotifications() })
     PlayerDialog()
+    TasksDialog()
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { message ->

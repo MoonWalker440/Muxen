@@ -3,7 +3,10 @@
 package com.krish.subextractor
 
 import android.text.format.DateUtils
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -48,6 +51,8 @@ import kotlinx.coroutines.withContext
 fun HomeScreen(onOpen: (AppDestination) -> Unit, onPasteLink: () -> Unit, onBatch: () -> Unit, onTools: () -> Unit) {
     val context = LocalContext.current
     val entries by History.list.collectAsState()
+    val favourites by Favourites.ids.collectAsState()
+    LaunchedEffect(Unit) { Favourites.load(context) }
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { History.load(context) } }
     val colors = MaterialTheme.colorScheme
 
@@ -91,6 +96,17 @@ fun HomeScreen(onOpen: (AppDestination) -> Unit, onPasteLink: () -> Unit, onBatc
             colors.secondaryContainer, colors.onSecondaryContainer,
             Modifier.fillMaxWidth().height(140.dp), onTools,
         )
+        if (favourites.isNotEmpty()) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TOOLS.filter { it.id in favourites }.forEach { tool ->
+                    AssistChip(onClick = { ToolJobs.openTool(tool.id) }, label = { Text(tool.title) })
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = TaskLog::show, modifier = Modifier.weight(1f)) { Text("Tasks") }
+            OutlinedButton(onClick = { ErrorReport.copy(context) }, modifier = Modifier.weight(1f)) { Text("Error report") }
+        }
         if (entries.isNotEmpty()) {
             Text("Recent", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
             entries.sortedByDescending { it.time }.take(3).forEach { entry ->

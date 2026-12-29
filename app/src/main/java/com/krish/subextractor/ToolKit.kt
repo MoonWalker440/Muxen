@@ -141,7 +141,11 @@ object ToolJobs {
     @Volatile var stop = false
     var pending: Triple<Tool, Map<String, String>, Map<String, List<Uri>>>? = null
 
-    fun show() = state.update { it.copy(open = true) }
+    fun show() = state.update { it.copy(open = true, tool = null) }
+    fun openTool(id: String) {
+        state.update { it.copy(open = true) }
+        choose(id)
+    }
     fun hide() = state.update { it.copy(open = false, tool = if (it.running == null) null else it.tool) }
     fun choose(id: String?) = state.update {
         it.copy(tool = id, result = if (id == it.tool) it.result else "", failed = false)
@@ -182,6 +186,7 @@ class ToolService : Service() {
             var shown = 0L
             var result: String
             var failed = false
+            var detail = ""
             try {
                 work.deleteRecursively()
                 work.mkdirs()
@@ -196,11 +201,19 @@ class ToolService : Service() {
                 if (ToolJobs.stop) result = "Cancelled."
             } catch (e: Throwable) {
                 failed = true
+                detail = e.stackTraceToString().take(4000)
                 result = if (ToolJobs.stop) "Cancelled." else e.message ?: e.javaClass.simpleName
             } finally {
                 work.deleteRecursively()
                 if (lock.isHeld) lock.release()
             }
+            TaskLog.add(
+                applicationContext,
+                TaskRecord(
+                    0, tool.title, System.currentTimeMillis(), !failed && !ToolJobs.stop, result, tool.id, values,
+                    files.mapValues { entry -> entry.value.map { it.toString() } }, detail,
+                ),
+            )
             ToolJobs.state.update { it.copy(running = null, fraction = null, status = "", result = result, failed = failed) }
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()

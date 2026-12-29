@@ -58,9 +58,10 @@ object AppLog {
     fun log(tag: String, message: String) {
         val isErrorMessage = errorKeywords.any { message.contains(it, ignoreCase = true) }
         if (!recording && !isErrorMessage) return
-        if (SystemClock.elapsedRealtime() > endAtMillis) {
+        if (recording && SystemClock.elapsedRealtime() > endAtMillis) {
             recording = false
-            return
+            // Errors are kept at any time, for the error report.
+            if (!isErrorMessage) return
         }
         val text = message.trim().ifEmpty { return }
         synchronized(lock) {

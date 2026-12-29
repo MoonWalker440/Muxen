@@ -7,6 +7,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -317,7 +319,7 @@ private fun ToolRun.samples(): String {
         val start = (length * 3 / 10).coerceAtLeast(0)
         val out = out("${source.base()} sample.mkv")
         status("Cutting the sample")
-        mkvmerge("-o", out.absolutePath, "--split", "parts:${start}ms-${start + seconds * 1000}ms", source.absolutePath)
+        mkvmerge("-o", out.absolutePath, "--split", "parts:${clock(start)}-${clock(start + seconds * 1000)}", source.absolutePath)
         report += "\nSaved to " + publish(out)
     }
     return report
@@ -358,8 +360,37 @@ private fun ToolRun.rejoin(
     mkvmerge(args)
 }
 
+private fun clock(ms: Long) = "%02d:%02d:%02d.%03d".format(ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
+
+/** Thirty seconds from about a third of the way in, starting on a keyframe. Returns the clip and its start. */
+private fun ToolRun.testClip(source: File): Pair<File, Long> {
+    val length = identify(source).durationMs ?: 0L
+    var start = 0L
+    if (length > 40_000) {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(source.absolutePath)
+            (0 until extractor.trackCount)
+                .firstOrNull { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true }
+                ?.let {
+                    extractor.selectTrack(it)
+                    extractor.seekTo(length * 300, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+                    start = (extractor.sampleTime / 1000).coerceAtLeast(0)
+                }
+        } finally {
+            extractor.release()
+        }
+    }
+    val folder = File(work, "clip").apply { mkdirs() }
+    status("Cutting a 30 second test")
+    mkvmerge("-o", File(folder, "clip.mkv").absolutePath, "--split", "parts:${clock(start)}-${clock(start + 30_000)}", source.absolutePath)
+    val clip = folder.listFiles()?.firstOrNull() ?: throw IOException("Could not cut the test clip.")
+    return clip to start
+}
+
 private fun ToolRun.compress(): String {
-    val source = file("video")
+    var source = file("video")
+    val fullName = source.base()
     val target = (text("size").toDoubleOrNull() ?: throw IOException("Enter the size in MB.")) * 1_000_000
     val seconds = (identify(source).durationMs ?: 0L) / 1000.0
     if (seconds <= 0) throw IOException("The length of this video is unknown.")
@@ -374,6 +405,8 @@ private fun ToolRun.compress(): String {
         videoRate < 2_800_000 -> 720
         else -> 1080
     }
+    val test = on("test")
+    if (test) source = testClip(source).first
     val audio = if (identify(source).tracks.any { it.type == "audio" }) {
         File(work, "small.m4a").also { out ->
             transcodeAudio(source, out, false, audioRate, cancelled) { status("Shrinking the sound", it) }
@@ -383,14 +416,21 @@ private fun ToolRun.compress(): String {
     val picture = File(work, "video.mp4")
     val start = transcodeVideo(source, picture, videoRate, height, emptyList(), 0f, cancelled) { status("Compressing", it) }
     if (cancelled()) return ""
-    val out = out("${source.base()} ${text("size")}MB.mkv")
+    val out = out("$fullName ${text("size")}MB${if (test) " test" else ""}.mkv")
     rejoin(picture, source, start, audio, out)
     return "Result: ${formatBytes(out.length())} (phone encoders are only roughly exact).\nSaved to ${publish(out)}"
 }
 
 private fun ToolRun.burn(): String {
-    val source = file("video")
-    val cues = cuesOf(file("subtitle"))
+    var source = file("video")
+    var cues = cuesOf(file("subtitle"))
+    val fullName = source.base()
+    val test = on("test")
+    if (test) {
+        val (clip, start) = testClip(source)
+        source = clip
+        cues = shiftCues(cues, -start)
+    }
     val scale = when (text("size")) {
         "Small" -> 0.04f
         "Large" -> 0.07f
@@ -399,7 +439,7 @@ private fun ToolRun.burn(): String {
     val picture = File(work, "video.mp4")
     val start = transcodeVideo(source, picture, null, 2160, cues, scale, cancelled) { status("Burning subtitles", it) }
     if (cancelled()) return ""
-    val out = out("${source.base()} (hardsub).mkv")
+    val out = out("$fullName (hardsub${if (test) " test" else ""}).mkv")
     rejoin(picture, source, start, null, out)
     return "Saved to " + publish(out)
 }
@@ -636,9 +676,11 @@ val TOOLS: List<Tool> = listOf(
     )) { convertAudio() },
     Tool("compress", VIDEO, "Compress to size", "For example 500 MB", "Compress", listOf(
         video(), Field("size", "Target size in MB", Kind.TEXT, default = "500"),
+        Field("test", "Test on 30 seconds first", Kind.TOGGLE),
     )) { compress() },
     Tool("burn", VIDEO, "Burn in subtitles", "Draw them onto the picture", "Burn", listOf(
         video(), subtitle(), choice("size", "Text size", "Medium", "Small", "Large"),
+        Field("test", "Test on 30 seconds first", Kind.TOGGLE),
     )) { burn() },
     Tool("clean", SUBS, "Find and clean", "Replace text, remove ads", "Clean", listOf(
         subtitle(), Field("find", "Find", Kind.TEXT, optional = true),

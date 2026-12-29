@@ -119,6 +119,10 @@ object JobManager {
         appContext = context.applicationContext
     }
 
+    /** The latest job, so that it can be run again. */
+    var lastRequest: JobRequest? = null
+        private set
+
     val isRunning: Boolean get() = _status.value is JobStatus.Running
     val progress: Float? get() = (_status.value as? JobStatus.Running)?.progress
 
@@ -126,6 +130,7 @@ object JobManager {
         if (isRunning) return false
         AppLog.log("Job", "Start ${request.kind.label}: ${request.title.ifBlank { "-" }} (tool=${request.tool})")
         val id = UUID.randomUUID().toString()
+        lastRequest = request
         cancelRequested = false
         _liveLog.value = ""
         _status.value = JobStatus.Running(

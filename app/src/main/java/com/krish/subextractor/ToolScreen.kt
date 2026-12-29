@@ -4,8 +4,10 @@ package com.krish.subextractor
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,8 +17,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +34,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -82,10 +90,47 @@ fun ToolsDialog(askNotifications: () -> Unit) {
     }
 }
 
+/** Kept outside the screen, so the list is where you left it when you come back from a tool. */
+private object ListPlace {
+    var query by mutableStateOf("")
+    val scroll = ScrollState(0)
+}
+
 @Composable
 private fun ToolList(state: ToolState) {
-    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        TOOLS.groupBy { it.group }.forEach { (group, tools) ->
+    val context = LocalContext.current
+    val favourites by Favourites.ids.collectAsState()
+    var folder by remember { mutableStateOf(SaveFolder.name(context)) }
+    LaunchedEffect(Unit) { Favourites.load(context) }
+    fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching { SaveFolder.choose(context, uri) }.onFailure { toast("This folder cannot be used") }
+            folder = SaveFolder.name(context)
+        }
+    }
+    val backUp = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) toast(runCatching { Backup.write(context, uri); "Settings saved" }.getOrElse { it.message ?: "Could not save" })
+    }
+    val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) toast(runCatching { Backup.read(context, uri); "Settings restored" }.getOrElse { "Could not restore this file" })
+    }
+
+    OutlinedTextField(
+        ListPlace.query,
+        { ListPlace.query = it },
+        label = { Text("Search tools") },
+        singleLine = true,
+        trailingIcon = if (ListPlace.query.isEmpty()) null else ({ TextButton(onClick = { ListPlace.query = "" }) { Text("✕") } }),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    val words = ListPlace.query.trim().split(' ').filter { it.isNotEmpty() }
+    val shown = TOOLS.filter { tool -> words.all { "${tool.title} ${tool.line} ${tool.group}".contains(it, ignoreCase = true) } }
+
+    Column(Modifier.verticalScroll(ListPlace.scroll).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val pinned = shown.filter { it.id in favourites }.map { "Favourites" to it }
+        val rest = shown.filter { it.id !in favourites }.map { it.group to it }
+        (pinned + rest).groupBy({ it.first }, { it.second }).forEach { (group, tools) ->
             Text(group, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp))
             tools.forEach { tool ->
                 Surface(
@@ -94,16 +139,40 @@ private fun ToolList(state: ToolState) {
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(tool.title, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            if (state.running == tool.id) "Running…" else tool.line,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    Row(Modifier.padding(start = 16.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(tool.title, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                if (state.running == tool.id) "Running…" else tool.line,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IconButton(onClick = { Favourites.toggle(context, tool.id) }) {
+                            Icon(
+                                if (tool.id in favourites) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                contentDescription = if (tool.id in favourites) "Remove from favourites" else "Add to favourites",
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                 }
             }
+        }
+        if (shown.isEmpty()) Text("No tool matches.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+        Text("Saving and backup", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp))
+        Text("Results are saved to: $folder")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { pickFolder.launch(null) }) { Text("Change folder") }
+            TextButton(onClick = {
+                SaveFolder.reset(context)
+                folder = SaveFolder.name(context)
+            }) { Text("Use default") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { backUp.launch("muxen-settings.json") }) { Text("Back up settings") }
+            OutlinedButton(onClick = { restore.launch(arrayOf("*/*")) }) { Text("Restore") }
         }
     }
 }
@@ -167,6 +236,9 @@ private fun ToolPage(tool: Tool, state: ToolState, askNotifications: () -> Unit)
             else LinearProgressIndicator(Modifier.fillMaxWidth())
             Text(state.status, style = MaterialTheme.typography.bodySmall)
             OutlinedButton(onClick = ToolJobs::cancel, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
+        }
+        if (state.failed && state.running == null) {
+            Button(onClick = { ErrorReport.copy(context) }, modifier = Modifier.fillMaxWidth()) { Text("Copy error report") }
         }
         if (state.result.isNotEmpty() && state.running == null) {
             SelectionContainer {

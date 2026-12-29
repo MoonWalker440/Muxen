@@ -66,12 +66,13 @@ class TranslateService : Service() {
         if (worker == null) {
             cancelled = false
             SubFiles.running.value = true
-            worker = thread { work(folder) }
+            val again = Intent(intent)
+            worker = thread { work(folder, again) }
         }
         return START_NOT_STICKY
     }
 
-    private fun work(folder: Uri) {
+    private fun work(folder: Uri, again: Intent) {
         val lock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "subextractor:translate")
         lock.acquire(3 * 60 * 60 * 1000L)
@@ -88,6 +89,13 @@ class TranslateService : Service() {
                     SubFiles.change(file.id) {
                         it.copy(status = "Failed: ${e.message ?: e.javaClass.simpleName}", progress = 0f)
                     }
+                }
+                SubFiles.list.value.firstOrNull { it.id == file.id }?.let { end ->
+                    TaskLog.add(
+                        this,
+                        TaskRecord(0, "Translate: ${file.name}", System.currentTimeMillis(), end.done, end.status),
+                        if (end.done) null else { context -> context.startForegroundService(Intent(again)) },
+                    )
                 }
             }
         } finally {

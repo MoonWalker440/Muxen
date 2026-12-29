@@ -48,12 +48,13 @@ class ExtractService : Service() {
         if (worker == null) {
             cancelled = false
             Jobs.running.value = true
-            worker = thread { work(folder, speed, erase, manager) }
+            val again = Intent(intent)
+            worker = thread { work(folder, speed, erase, manager, again) }
         }
         return START_NOT_STICKY
     }
 
-    private fun work(folder: Uri, speed: Speed, erase: Boolean, manager: NotificationManager) {
+    private fun work(folder: Uri, speed: Speed, erase: Boolean, manager: NotificationManager, again: Intent) {
         val lock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "subextractor:work")
         lock.acquire((if (erase) 12 else 6) * 60 * 60 * 1000L)
@@ -72,6 +73,14 @@ class ExtractService : Service() {
                     Jobs.change(job.id) { it.copy(status = "Failed: ${e.message ?: e.javaClass.simpleName}") }
                 } finally {
                     Jobs.change(job.id) { it.copy(active = false) }
+                }
+                Jobs.list.value.firstOrNull { it.id == job.id }?.let { end ->
+                    val kind = if (erase) "Erase" else "Extract"
+                    TaskLog.add(
+                        this,
+                        TaskRecord(0, "$kind: ${job.name}", System.currentTimeMillis(), end.done, end.status),
+                        if (end.done) null else { context -> context.startForegroundService(Intent(again)) },
+                    )
                 }
             }
         } finally {

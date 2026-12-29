@@ -3,6 +3,10 @@
 
 package com.krish.subextractor.job
 
+import android.content.Context
+import com.krish.subextractor.TaskLog
+import com.krish.subextractor.TaskRecord
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -158,6 +162,16 @@ class JobService : Service() {
 
     /** Posts the system notification with the result. The system shows it as a pop-up banner. */
     private fun postResult(status: JobStatus) {
+        val request = JobManager.lastRequest
+        val again: (Context) -> Unit = { request?.let { JobManager.start(it) } }
+        when (status) {
+            is JobStatus.Succeeded -> TaskLog.add(this, TaskRecord(0, status.title, System.currentTimeMillis(), true, status.message), again)
+            is JobStatus.Failed -> TaskLog.add(
+                this, TaskRecord(0, status.title, System.currentTimeMillis(), false, status.message, detail = status.logTail), again,
+            )
+            is JobStatus.Cancelled -> TaskLog.add(this, TaskRecord(0, status.title, System.currentTimeMillis(), false, "Cancelled"), again)
+            else -> Unit
+        }
         val prefs = AppPreferences(this)
         if (!prefs.notificationsEnabled) return
         val title = when (status) {
