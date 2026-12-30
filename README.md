@@ -5,10 +5,14 @@
 <p align="center">
   <strong>⚡ One Device. Every Track. Unlimited Possibilities.</strong>
 </p><p align="center">
+
 ---
+
   A full-fledged <strong>media workstation</strong> packed into your pocket. Mux, remux, extract, synchronize, translate, encode, repair and transform your media with precision. From multi-track audio engineering and subtitle reconstruction to OCR-powered hard-sub extraction, AI-assisted translation and advanced video processing — Muxen brings an entire media production toolkit to Android.
 </p>
+
 ---
+
 ### «🛠️ Built upon MKV Forge
 
 > Muxen is a modification of "[MKV Forge](https://github.com/AnantoArafin/mkvforge-android)". It builds on the original project with its own features, workflows and refinements.
