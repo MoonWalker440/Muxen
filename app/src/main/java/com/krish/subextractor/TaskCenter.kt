@@ -99,6 +99,7 @@ object TaskLog {
         if (retry != null) retries[lastId] = retry
         list.value = (listOf(stored) + list.value).take(50)
         save(context)
+        Notify.finished(context, stored)
     }
 
     @Synchronized

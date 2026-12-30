@@ -86,7 +86,7 @@ private fun post(url: String, contentType: String, body: String, key: String? = 
 }
 
 /** Any OpenAI-compatible chat service; Gemini's by default. */
-private fun askModel(settings: TranslateSettings, prompt: String): String {
+internal fun askModel(settings: TranslateSettings, prompt: String): String {
     val request = JSONObject()
         .put("model", settings.model.trim())
         .put(
@@ -126,6 +126,22 @@ fun translate(
     // Fixed names are put in first, so every episode spells them the same way.
     val glossary = com.krish.subextractor.core.parseGlossary(settings.glossary)
     val lines = if (glossary.isEmpty()) input else input.map { com.krish.subextractor.core.applyGlossary(it, glossary) }
+    // Lines you corrected before are used as they are; only the rest are sent.
+    val known = lines.map { TranslationMemory.find(settings.target, it) }
+    if (known.all { it == null }) return ask(lines, source, settings, cancelled, progress)
+    val rest = lines.filterIndexed { i, _ -> known[i] == null }
+    val done = if (rest.isEmpty()) Translated(emptyList(), 0) else ask(rest, source, settings, cancelled, progress)
+    var next = 0
+    return Translated(known.map { it ?: done.lines.getOrElse(next++) { "" } }, done.untranslated)
+}
+
+private fun ask(
+    lines: List<String>,
+    source: String,
+    settings: TranslateSettings,
+    cancelled: () -> Boolean,
+    progress: (Int) -> Unit,
+): Translated {
     if (settings.ai) {
         if (settings.key.isBlank()) throw TranslateError("Add an API key first")
         return translateWithContext(lines, source, settings.targetName, { askModel(settings, it) }, cancelled, progress = progress)

@@ -12,6 +12,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -91,7 +92,21 @@ fun ToolsDialog(askNotifications: () -> Unit) {
         onClose = ToolJobs::hide,
         onBack = if (tool != null) ({ ToolJobs.choose(null) }) else null,
     ) {
-        if (tool == null) ToolList(state) else key(tool.id) { ToolPage(tool, state, askNotifications) }
+        BoxWithConstraints {
+            if (maxWidth >= 600.dp) {
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    Column(Modifier.weight(0.42f)) { ToolList(state) }
+                    Column(Modifier.weight(0.58f)) {
+                        if (tool != null) key(tool.id) { ToolPage(tool, state, askNotifications) }
+                        else Text("Choose a tool on the left.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            } else {
+                Column {
+                    if (tool == null) ToolList(state) else key(tool.id) { ToolPage(tool, state, askNotifications) }
+                }
+            }
+        }
     }
 }
 
@@ -175,6 +190,7 @@ private fun ToolList(state: ToolState) {
                 folder = SaveFolder.name(context)
             }) { Text("Use default") }
         }
+        NotifySettings()
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { backUp.launch("muxen-settings.json") }) { Text("Back up settings") }
             OutlinedButton(onClick = { restore.launch(arrayOf("*/*")) }) { Text("Restore") }
@@ -197,8 +213,19 @@ private fun ToolPage(tool: Tool, state: ToolState, askNotifications: () -> Unit)
     var presets by remember { mutableStateOf(Presets.load(context, tool.id)) }
     var presetName by remember { mutableStateOf("") }
 
+    LaunchedEffect(Shortcuts.preset) {
+        presets.firstOrNull { it.first == Shortcuts.preset }?.let { values.putAll(it.second) }
+        if (Shortcuts.preset != null) Shortcuts.preset = null
+    }
+
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(tool.line, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TextButton(onClick = {
+            val preset = presets.firstOrNull { (_, saved) -> saved.all { values[it.key] == it.value } }?.first
+            if (!Shortcuts.pin(context, tool, preset)) {
+                Toast.makeText(context, "Your launcher does not allow shortcuts", Toast.LENGTH_SHORT).show()
+            }
+        }) { Text("Add to Home screen") }
         if (presets.isNotEmpty()) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 presets.forEach { (name, saved) ->

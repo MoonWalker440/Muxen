@@ -51,7 +51,7 @@ private class Rate(private val channels: Int, private val from: Int, private val
 }
 
 /** An AAC (.m4a) or Opus (.ogg) file being written by the phone's encoder. */
-private class Packed(file: File, opus: Boolean, private val rate: Int, private val channels: Int, bitrate: Int) {
+internal class Packed(file: File, opus: Boolean, private val rate: Int, private val channels: Int, bitrate: Int) {
     private val codec: MediaCodec
     private val muxer: MediaMuxer
     private val info = MediaCodec.BufferInfo()

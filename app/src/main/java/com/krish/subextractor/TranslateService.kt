@@ -108,6 +108,7 @@ class TranslateService : Service() {
     }
 
     private fun process(file: SubFile, folder: Uri, settings: TranslateSettings) {
+        TranslationMemory.load(this)
         SubFiles.change(file.id) { it.copy(status = "Reading", progress = 0f) }
         val bytes = contentResolver.openInputStream(file.uri)!!.use { it.readBytes() }
         check(bytes.size < 10_000_000) { "This file is too large to be a subtitle file" }

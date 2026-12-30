@@ -467,18 +467,29 @@ private fun ToolRun.glossary(): String {
 }
 
 private fun ToolRun.pictureSubs(): String {
-    var source = file("subtitle")
-    var base = source.base()
-    if (source.extension.lowercase() != "sup") {
-        val track = identify(source).tracks.firstOrNull { it.type == "subtitles" && it.codec.contains("PGS") }
-            ?: throw IOException("No Blu-ray (PGS) subtitle track found. DVD (VobSub) subtitles are not supported.")
-        val sup = File(work, "track.sup")
+    val picked = files("subtitle")
+    var source = picked.firstOrNull { it.extension.lowercase() in listOf("sup", "mkv", "mks", "idx", "sub") }
+        ?: picked.firstOrNull() ?: throw IOException("Choose a file first.")
+    val base = source.base()
+    var type = source.extension.lowercase()
+    var pair: Pair<File, File>? = null
+    if (type == "idx" || type == "sub") {
+        val idx = picked.firstOrNull { it.extension.equals("idx", true) }
+        val sub = picked.firstOrNull { it.extension.equals("sub", true) }
+        if (idx == null || sub == null) throw IOException("DVD subtitles need both files: .idx and .sub.")
+        pair = idx to sub
+    } else if (type != "sup") {
+        val tracks = identify(source).tracks.filter { it.type == "subtitles" }
+        val track = tracks.firstOrNull { it.codec.contains("PGS") || it.codec.contains("VobSub", true) }
+            ?: throw IOException("No picture subtitle track found.")
+        type = if (track.codec.contains("PGS")) "sup" else "idx"
+        val extracted = File(work, if (type == "sup") "track.sup" else "track.sub")
         status("Extracting the track")
-        mkvextract(source, "tracks", listOf("${track.id}:${sup.absolutePath}"))
-        source = sup
+        mkvextract(source, "tracks", listOf("${track.id}:${extracted.absolutePath}"))
+        if (type == "sup") source = extracted else pair = File(work, "track.idx") to extracted
     }
-    if (source.length() > 120_000_000) throw IOException("This subtitle file is too large.")
-    val images = parsePgs(source.readBytes())
+    if ((pair?.second ?: source).length() > 120_000_000) throw IOException("This subtitle file is too large.")
+    val images = pair?.let { parseVobSub(it.first.readText(), it.second.readBytes()) } ?: parsePgs(source.readBytes())
     if (images.isEmpty()) throw IOException("No pictures found in this subtitle file.")
     val cues = ArrayList<Cue>()
     OnnxOcr(context).use { ocr ->
@@ -680,8 +691,8 @@ private val BASE_TOOLS: List<Tool> = listOf(
     Tool("glossary", SUBS, "Name glossary", "Same names in every episode", "Save", listOf(
         Field("names", "One per line: original=translation", Kind.TEXT, optional = true, lines = 8),
     )) { glossary() },
-    Tool("pgs", SUBS, "Picture subtitles to .srt", "Blu-ray PGS (.sup or in MKV)", "Read", listOf(
-        Field("subtitle", ".sup file or MKV", Kind.FILE),
+    Tool("pgs", SUBS, "Picture subtitles to .srt", "Blu-ray PGS and DVD VobSub", "Read", listOf(
+        Field("subtitle", ".sup, MKV, or .idx with .sub", Kind.FILES),
     )) { pictureSubs() },
     Tool("play", FILES, "Player", "Preview a video with subtitles", "Play", listOf(
         video(), Field("subtitle", "Subtitle file", Kind.FILE, optional = true),
@@ -703,4 +714,4 @@ private val BASE_TOOLS: List<Tool> = listOf(
     )) { compare() },
 )
 
-val TOOLS: List<Tool> by lazy { BASE_TOOLS + STUDIO_TOOLS }
+val TOOLS: List<Tool> by lazy { BASE_TOOLS + STUDIO_TOOLS + PRO_TOOLS }

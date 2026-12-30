@@ -8,6 +8,7 @@ import com.krish.subextractor.EditorDialog
 import com.krish.subextractor.PlayerDialog
 import com.krish.subextractor.TasksDialog
 import com.krish.subextractor.StudioDialogs
+import com.krish.subextractor.PairDialog
 import com.krish.subextractor.ToolJobs
 import com.krish.subextractor.ToolsDialog
 import com.krish.subextractor.Batch
@@ -346,6 +347,7 @@ private fun AppShell(viewModel: AppViewModel) {
     PlayerDialog()
     TasksDialog()
     StudioDialogs()
+    PairDialog()
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { message ->

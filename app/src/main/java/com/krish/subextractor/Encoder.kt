@@ -46,6 +46,13 @@ class EncodeSettings(
     /** 0 top left, 1 top right, 2 bottom left, 3 bottom right. */
     val logoCorner: Int,
     val logoOpacity: Float,
+    /** Only this stretch of the source is encoded. */
+    val fromUs: Long = 0,
+    val toUs: Long = Long.MAX_VALUE,
+    val mirror: Boolean = false,
+    val flip: Boolean = false,
+    /** A logo to paint over: left, top, width, height in pixels. */
+    val delogo: IntArray? = null,
 )
 
 private const val VERTEX = """
@@ -53,7 +60,9 @@ attribute vec2 position;
 attribute vec2 coordinate;
 uniform mat4 transform;
 varying vec2 at;
+varying vec2 place;
 void main() {
+    place = coordinate;
     gl_Position = vec4(position, 0.0, 1.0);
     at = (transform * vec4(coordinate, 0.0, 1.0)).xy;
 }
@@ -68,8 +77,21 @@ uniform vec2 right;
 uniform vec2 up;
 uniform float blend;
 uniform float denoise;
+varying vec2 place;
+uniform vec4 box;
+uniform vec2 across;
+uniform vec2 along;
 void main() {
     vec3 c = texture2D(picture, at).rgb;
+    if (place.x > box.x && place.x < box.z && place.y > box.y && place.y < box.w) {
+        // Blend the pixels just outside the four edges, nearest counting most.
+        vec4 far = vec4(place.x - box.x, box.z - place.x, place.y - box.y, box.w - place.y) + 0.001;
+        vec4 weight = 1.0 / far;
+        c = (weight.x * texture2D(picture, at - across * far.x).rgb
+            + weight.y * texture2D(picture, at + across * far.y).rgb
+            + weight.z * texture2D(picture, at - along * far.z).rgb
+            + weight.w * texture2D(picture, at + along * far.w).rgb) / (weight.x + weight.y + weight.z + weight.w);
+    }
     if (blend > 0.5) {
         c = 0.5 * c + 0.25 * (texture2D(picture, at + up).rgb + texture2D(picture, at - up).rgb);
     }
@@ -255,7 +277,11 @@ fun encodeFiltered(
         val r = 1f - right.toFloat() / width
         val b = bottom.toFloat() / height
         val t = 1f - top.toFloat() / height
-        val kept = floats(l, b, r, b, l, t, r, t)
+        val x0 = if (settings.mirror) r else l
+        val x1 = if (settings.mirror) l else r
+        val y0 = if (settings.flip) t else b
+        val y1 = if (settings.flip) b else t
+        val kept = floats(x0, y0, x1, y0, x0, y1, x1, y1)
         // The logo's first row is its top, so it is read upside down.
         val whole = floats(0f, 1f, 1f, 1f, 0f, 0f, 1f, 0f)
         val corner = settings.logo?.let {
@@ -302,6 +328,7 @@ fun encodeFiltered(
         var idleSince = System.currentTimeMillis()
         val showFrom = showFromUs(extractor.sampleTime, leadIn)
         val hidden = leadIn > 0 || extractor.sampleTime < -100_000
+        if (settings.fromUs > 0) extractor.seekTo(settings.fromUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
         while (!cancelled()) {
             if (!inputDone) {
                 val i = dec.dequeueInputBuffer(10_000)
@@ -323,14 +350,15 @@ fun encodeFiltered(
             }
             idleSince = System.currentTimeMillis()
             val time = info.presentationTimeUs - DECODER_SHIFT_US
-            val wantedFrame = info.size > 0 && (!hidden || time >= showFrom - 20_000)
+            val wantedFrame = info.size > 0 && (!hidden || time >= showFrom - 20_000) &&
+                time >= settings.fromUs && time < settings.toUs
             dec.releaseOutputBuffer(o, wantedFrame)
             if (wantedFrame) {
                 check(arrived.tryAcquire(5, TimeUnit.SECONDS)) { "A decoded frame did not arrive" }
                 frames.updateTexImage()
                 frames.getTransformMatrix(transform)
                 if (startUs == Long.MIN_VALUE) startUs = time
-                val at = if (hidden) maxOf(0L, time - startUs) else time
+                val at = if (hidden || settings.fromUs > 0) maxOf(0L, time - startUs) else time
 
                 GLES20.glViewport(0, 0, outWidth, outHeight)
                 GLES20.glDisable(GLES20.GL_BLEND)
@@ -341,6 +369,14 @@ fun encodeFiltered(
                 GLES20.glUniform2f(GLES20.glGetUniformLocation(picture, "up"), transform[4] / height, transform[5] / height)
                 GLES20.glUniform1f(GLES20.glGetUniformLocation(picture, "blend"), if (settings.deinterlace) 1f else 0f)
                 GLES20.glUniform1f(GLES20.glGetUniformLocation(picture, "denoise"), floatArrayOf(0f, 0.08f, 0.18f)[settings.denoise])
+                val box = settings.delogo
+                if (box == null) GLES20.glUniform4f(GLES20.glGetUniformLocation(picture, "box"), 2f, 2f, 2f, 2f)
+                else GLES20.glUniform4f(
+                    GLES20.glGetUniformLocation(picture, "box"), box[0].toFloat() / width, 1f - (box[1] + box[3]).toFloat() / height,
+                    (box[0] + box[2]).toFloat() / width, 1f - box[1].toFloat() / height,
+                )
+                GLES20.glUniform2f(GLES20.glGetUniformLocation(picture, "across"), transform[0], transform[1])
+                GLES20.glUniform2f(GLES20.glGetUniformLocation(picture, "along"), transform[4], transform[5])
                 quad(picture, screen, kept, transform)
                 if (corner != null) {
                     GLES20.glEnable(GLES20.GL_BLEND)
@@ -359,7 +395,7 @@ fun encodeFiltered(
                     if (duration > 0) progress((at.toFloat() / duration).coerceIn(0f, 1f))
                 }
             }
-            if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+            if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0 || time >= settings.toUs) break
         }
         if (!cancelled()) {
             check(sent > 0) { "No frames could be read" }

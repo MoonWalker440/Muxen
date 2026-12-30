@@ -97,6 +97,13 @@ Your media is processed right on your device, bringing powerful media engineerin
 - AAC / FLAC / Opus, 5.1 downmix control and loudness normalisation
 - Damage scan and repair, bitrate graph, frame comparison slider, SSIM / PSNR score
 
+## 🚀 Pro tools
+- **Muxing:** TV and player compatibility check, editions and ordered chapters, intro and credit markers, gap-free append, bulk tags, NFO files, split by size
+- **Subtitles:** speech to text and AI proofreading (your own API key), DVD VobSub reading, translation memory, side-by-side editor, sign extraction, SRT / ASS / VTT / TTML conversion, font shrinking
+- **Video:** exact-frame trim, HDR to SDR, rotate and flip, season intro and logo removal, GIF and clip maker
+- **Audio:** spectrogram, silence trimming, speed change with pitch kept
+- **Library:** season report, duplicate finder, WebDAV and FTP, send to Google Drive, Home screen shortcuts, Telegram notifications, two-pane layout on tablets
+
 ## ⚠️ Current limitations
 
 - 10-bit and HDR video is converted to 8-bit SDR when encoding

@@ -48,6 +48,10 @@ class MainActivity : ComponentActivity() {
     /** Opens a file shared from another app or a tapped MKV/WebM document straight in Inspect. */
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
+        if (intent.action == Shortcuts.ACTION) {
+            Shortcuts.open(intent)
+            return
+        }
         val uri: Uri? = when (intent.action) {
             Intent.ACTION_VIEW -> intent.data
             Intent.ACTION_SEND -> {
