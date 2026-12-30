@@ -14,7 +14,7 @@
 
 ---
 
-### «🛠️ Built upon MKV Forge
+### 🛠️ Built upon MKV Forge
 
 > Muxen is a modification of "[MKV Forge](https://github.com/AnantoArafin/mkvforge-android)". It builds on the original project with its own features, workflows and refinements.
 
