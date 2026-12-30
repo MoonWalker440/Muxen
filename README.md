@@ -8,6 +8,7 @@
 
 ---
 
+</p>
   A full-fledged <strong>media workstation</strong> packed into your pocket. Mux, remux, extract, synchronize, translate, encode, repair and transform your media with precision. From multi-track audio engineering and subtitle reconstruction to OCR-powered hard-sub extraction, AI-assisted translation and advanced video processing — Muxen brings an entire media production toolkit to Android.
 </p>
 
