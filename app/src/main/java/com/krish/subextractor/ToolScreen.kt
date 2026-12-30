@@ -214,14 +214,14 @@ private fun ToolPage(tool: Tool, state: ToolState, askNotifications: () -> Unit)
     var presetName by remember { mutableStateOf("") }
 
     LaunchedEffect(Shortcuts.preset) {
-        presets.firstOrNull { it.first == Shortcuts.preset }?.let { values.putAll(it.second) }
+        presets[Shortcuts.preset]?.let { values.putAll(it) }
         if (Shortcuts.preset != null) Shortcuts.preset = null
     }
 
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(tool.line, color = MaterialTheme.colorScheme.onSurfaceVariant)
         TextButton(onClick = {
-            val preset = presets.firstOrNull { (_, saved) -> saved.all { values[it.key] == it.value } }?.first
+            val preset = presets.entries.firstOrNull { entry -> entry.value.all { values[it.key] == it.value } }?.key
             if (!Shortcuts.pin(context, tool, preset)) {
                 Toast.makeText(context, "Your launcher does not allow shortcuts", Toast.LENGTH_SHORT).show()
             }

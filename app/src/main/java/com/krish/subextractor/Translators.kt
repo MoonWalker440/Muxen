@@ -132,7 +132,7 @@ fun translate(
     val rest = lines.filterIndexed { i, _ -> known[i] == null }
     val done = if (rest.isEmpty()) Translated(emptyList(), 0) else ask(rest, source, settings, cancelled, progress)
     var next = 0
-    return Translated(known.map { it ?: done.lines.getOrElse(next++) { "" } }, done.untranslated)
+    return Translated(known.map { it ?: done.lines.getOrElse(next++) { "" } }, done.failed)
 }
 
 private fun ask(
