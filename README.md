@@ -1,23 +1,28 @@
-# 🎬 Muxen
+# 🎬 MUXEN
+
+> "MASTER YOUR MEDIA. OWN EVERY DETAIL."
 
 <p align="center">
-  <strong>Your all-in-one video toolbox, right in your pocket.</strong><br>
-  Mux, sync, convert, extract, translate and manage your media — directly on Android.
+  <strong>⚡ One Device. Every Track. Unlimited Possibilities.</strong>
+</p><p align="center">
+---
+  A full-fledged <strong>media workstation</strong> packed into your pocket. Mux, remux, extract, synchronize, translate, encode, repair and transform your media with precision. From multi-track audio engineering and subtitle reconstruction to OCR-powered hard-sub extraction, AI-assisted translation and advanced video processing — Muxen brings an entire media production toolkit to Android.
 </p>
+---
+### «🛠️ Built upon MKV Forge
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Platform-Android-green?logo=android" alt="Android">
-  <img src="https://img.shields.io/badge/Android-9%2B-brightgreen" alt="Android 9+">
-  <img src="https://img.shields.io/badge/Architecture-arm64-blue" alt="arm64">
-  <img src="https://img.shields.io/badge/Design-Material%203%20%7C%20AMOLED%20Black-8A2BE2" alt="Material 3 AMOLED">
-  <img src="https://img.shields.io/badge/License-GPL--2.0--or--later-orange" alt="GPL-2.0-or-later">
-</p>
+> Muxen is a modification of "[MKV Forge](https://github.com/AnantoArafin/mkvforge-android)". It builds on the original project with its own features, workflows and refinements.
 
-> **Muxen is a modification of [MKV Forge](https://github.com/AnantoArafin/mkvforge-android).**
-> It builds on the original project with its own features, workflow and refinements. Huge credit to [AnantoArafin](https://github.com/AnantoArafin) for the original work.
+> Huge credit to "[AnantoArafin](https://github.com/AnantoArafin)" for the original work ❤️ 
+---
 
-No computer required. Your media is processed right on your device. Internet access is used for translation, link downloads and uploads.
+### 🚀 ENGINEERED FOR YOUR DEVICE
 
+No computer required. No desktop workstation needed.
+
+Your media is processed right on your device, bringing powerful media engineering capabilities directly to Android.
+
+<sub>🌐 Internet access is used for online translation, link-based downloads and uploads. Core on-device processing happens locally.</sub>
 ---
 
 ## ✨ Features
