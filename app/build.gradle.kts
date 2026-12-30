@@ -26,8 +26,8 @@ android {
         applicationId = "com.krish.subextractor"
         minSdk = 28
         targetSdk = 36
-        versionCode = 21
-        versionName = "2.1"
+        versionCode = 22
+        versionName = "2.2"
 
         ndk {
             abiFilters += "arm64-v8a"
@@ -82,7 +82,11 @@ android {
         }
     }
 
-    androidResources { noCompress += "onnx" }
+    // The app is English only, so library translations are left out.
+    androidResources {
+        noCompress += "onnx"
+        localeFilters += "en"
+    }
 }
 
 tasks.named("preBuild").configure { dependsOn(copyLicenseAssets) }

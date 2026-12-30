@@ -1,0 +1,3 @@
+# Compile the app's own code ahead of time at install, for a faster start and smoother first scrolls.
+HSPLcom/krish/subextractor/**->**(**)**
+Lcom/krish/subextractor/**;

@@ -50,7 +50,7 @@ fun AboutScreen(onBack: () -> Unit) {
     }
     val details = listOf(
         Triple("Created by", "MoonWalker440", "https://github.com/MoonWalker440/"),
-        Triple("GitHub", "MoonWalker440/SubExtractor", "https://github.com/MoonWalker440/SubExtractor"),
+        Triple("GitHub", "MoonWalker440/Muxen", "https://github.com/MoonWalker440/Muxen"),
         Triple("Made with", "Kotlin & love", null),
         Triple("Version", version, null),
         Triple("Language", "Kotlin", null),
@@ -73,7 +73,7 @@ fun AboutScreen(onBack: () -> Unit) {
                 fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp),
             )
             Text(
-                "Mux, edit and extract, on your phone", color = colors.onSurfaceVariant, fontSize = 18.sp,
+                "MASTER YOUR MEDIA. OWN EVERY DETAIL", color = colors.onSurfaceVariant, fontSize = 18.sp,
                 modifier = Modifier.padding(start = 20.dp, top = 4.dp),
             )
             Spacer(Modifier.height(44.dp))
