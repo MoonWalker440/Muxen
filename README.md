@@ -30,6 +30,42 @@ Your media is processed right on your device, bringing powerful media engineerin
 <sub>🌐 Internet access is used for online translation, link-based downloads and uploads. Core on-device processing happens locally.</sub>
 ---
 
+## 📸 Screenshot
+
+<details>
+ <summary>Expand</summary>
+
+<br>
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/MoonWalker440/Muxen/main/Screenshot/Screenshot_20261230_181744.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/MoonWalker440/Muxen/main/Screenshot/Screenshot_20261230_181749.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/MoonWalker440/Muxen/main/Screenshot/Screenshot_20261230_181753.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/MoonWalker440/Muxen/main/Screenshot/Screenshot_20261230_181757.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/MoonWalker440/Muxen/main/Screenshot/Screenshot_20261230_181810.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/MoonWalker440/Muxen/main/Screenshot/Screenshot_20261230_181815.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/MoonWalker440/Muxen/main/Screenshot/Screenshot_20261230_181820.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/MoonWalker440/Muxen/main/Screenshot/Screenshot_20261230_181827.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/MoonWalker440/Muxen/main/Screenshot/Screenshot_20261230_181848.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/MoonWalker440/Muxen/main/Screenshot/Screenshot_20261230_181853.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/MoonWalker440/Muxen/main/Screenshot/Screenshot_20261230_181859.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/MoonWalker440/Muxen/main/Screenshot/Screenshot_20261230_181905.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/MoonWalker440/Muxen/main/Screenshot/Screenshot_20261230_181910.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/MoonWalker440/Muxen/main/Screenshot/Screenshot_20261230_182013.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/MoonWalker440/Muxen/main/Screenshot/Screenshot_20261230_182115.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/MoonWalker440/Muxen/main/Screenshot/Screenshot_20261230_182122.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/MoonWalker440/Muxen/main/Screenshot/Screenshot_20261230_182127.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/MoonWalker440/Muxen/main/Screenshot/Screenshot_20261230_182135.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/MoonWalker440/Muxen/main/Screenshot/Screenshot_20261230_182257.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/MoonWalker440/Muxen/main/Screenshot/Screenshot_20261230_182319.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/MoonWalker440/Muxen/main/Screenshot/Screenshot_20261230_182328.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/MoonWalker440/Muxen/main/Screenshot/Screenshot_20261230_182338.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/MoonWalker440/Muxen/main/Screenshot/Screenshot_20261230_182354.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/MoonWalker440/Muxen/main/Screenshot/Screenshot_20261230_182442.jpg" width="30%" />
+</p>
+
+</details>
+
 ## ✨ Features
 
 ### 🧩 Muxing & track management
