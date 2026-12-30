@@ -40,6 +40,8 @@ class Tool(
     val line: String,
     val button: String,
     val fields: List<Field>,
+    /** Started by a screen, so it is not listed. */
+    val hidden: Boolean = false,
     val run: ToolRun.() -> String,
 )
 
@@ -53,6 +55,16 @@ class ToolRun(
     private val report: (Float?, String) -> Unit,
 ) {
     private var copies = 0
+
+    /** A picture to show under the result. */
+    var image: String? = null
+        private set
+
+    fun show(picture: File) {
+        val kept = File(context.filesDir, "shown.png")
+        picture.copyTo(kept, overwrite = true)
+        image = kept.absolutePath
+    }
 
     fun status(text: String, fraction: Float? = null) = report(fraction, text)
 
@@ -134,6 +146,7 @@ data class ToolState(
     val status: String = "",
     val result: String = "",
     val failed: Boolean = false,
+    val image: String? = null,
 )
 
 object ToolJobs {
@@ -148,14 +161,15 @@ object ToolJobs {
     }
     fun hide() = state.update { it.copy(open = false, tool = if (it.running == null) null else it.tool) }
     fun choose(id: String?) = state.update {
-        it.copy(tool = id, result = if (id == it.tool) it.result else "", failed = false)
+        it.copy(tool = id, result = if (id == it.tool) it.result else "", failed = false,
+            image = if (id == it.tool) it.image else null)
     }
 
     fun start(context: Context, tool: Tool, values: Map<String, String>, files: Map<String, List<Uri>>) {
         if (state.value.running != null) return
         stop = false
         pending = Triple(tool, values, files)
-        state.update { it.copy(running = tool.id, fraction = null, status = "Starting", result = "", failed = false) }
+        state.update { it.copy(running = tool.id, fraction = null, status = "Starting", result = "", failed = false, image = null) }
         context.startForegroundService(Intent(context, ToolService::class.java))
     }
 
@@ -187,6 +201,7 @@ class ToolService : Service() {
             var result: String
             var failed = false
             var detail = ""
+            var image: String? = null
             try {
                 work.deleteRecursively()
                 work.mkdirs()
@@ -198,6 +213,7 @@ class ToolService : Service() {
                     }
                 }
                 result = tool.run(run)
+                image = run.image
                 if (ToolJobs.stop) result = "Cancelled."
             } catch (e: Throwable) {
                 failed = true
@@ -214,7 +230,7 @@ class ToolService : Service() {
                     files.mapValues { entry -> entry.value.map { it.toString() } }, detail,
                 ),
             )
-            ToolJobs.state.update { it.copy(running = null, fraction = null, status = "", result = result, failed = failed) }
+            ToolJobs.state.update { it.copy(running = null, fraction = null, status = "", result = result, failed = failed, image = image) }
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }

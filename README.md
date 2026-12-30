@@ -76,7 +76,22 @@ No computer required. Your media is processed right on your device. Internet acc
 
 ---
 
+### 🎚️ Studio tools
+- Track table for many files at once, and copying one file's track setup to a whole season
+- MP4 / MOV output with fast start, unencrypted Blu-ray playlist (MPLS) import
+- Delay and stretch with live preview, chapters from scene changes, AniList / TMDB titles and cover art
+- Custom mkvmerge options with command preview, save and reload jobs
+- Subtitle studio: waveform timeline, split, merge, reorder, reading-speed warnings, spell check, two-point sync, snap to scene changes
+- ASS style editor with preview, position, fade and karaoke
+- H.264 / HEVC / AV1 encoding with quality mode, crop, black-bar removal, deinterlace, denoise and logo
+- AAC / FLAC / Opus, 5.1 downmix control and loudness normalisation
+- Damage scan and repair, bitrate graph, frame comparison slider, SSIM / PSNR score
+
 ## ⚠️ Current limitations
+
+- 10-bit and HDR video is converted to 8-bit SDR when encoding
+- 5.1 output is AAC or FLAC, not Opus; AV1 needs Android 14 and a supporting encoder
+- Quality score is SSIM and PSNR, not VMAF
 - DVD (VobSub) picture subtitles are not supported.
 - Erase, burn and compress do not support 10-bit, HDR or rotated video. These operations re-encode the picture and may take time.
 - Trim cuts are made at keyframes, not necessarily at the exact second selected.

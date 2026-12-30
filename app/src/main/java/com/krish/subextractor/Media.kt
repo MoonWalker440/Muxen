@@ -24,11 +24,11 @@ import java.io.File
 import java.io.FileInputStream
 import java.nio.ByteOrder
 
-private fun MediaExtractor.firstTrack(prefix: String): Int? =
+internal fun MediaExtractor.firstTrack(prefix: String): Int? =
     (0 until trackCount).firstOrNull { getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith(prefix) == true }
 
 /** Decodes the first audio track. [onPcm] gets 16-bit samples, interleaved; return false to stop. */
-private fun decodeAudio(
+internal fun decodeAudio(
     file: File, cancelled: () -> Boolean, onPcm: (pcm: ShortArray, channels: Int, rate: Int, part: Float) -> Boolean,
 ) {
     val extractor = MediaExtractor()

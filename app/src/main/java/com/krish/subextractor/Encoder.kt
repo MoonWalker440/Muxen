@@ -1,0 +1,389 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Re-encodes the picture on the graphics chip: codec, quality, crop, resize, clean-up and logo.
+package com.krish.subextractor
+
+import android.graphics.Bitmap
+import android.graphics.SurfaceTexture
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaCodecList
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMuxer
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.EGLExt
+import android.opengl.GLES11Ext
+import android.opengl.GLES20
+import android.opengl.GLUtils
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.view.Surface
+import com.krish.subextractor.core.DECODER_SHIFT_US
+import com.krish.subextractor.core.leadInUs
+import com.krish.subextractor.core.showFromUs
+import java.io.File
+import java.io.FileInputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
+
+class EncodeSettings(
+    /** A MediaFormat video type. */
+    val mime: String,
+    /** 1 to 100, used when [bitrate] is 0. */
+    val quality: Int,
+    val bitrate: Int,
+    val maxHeight: Int,
+    /** Pixels removed: left, top, right, bottom. */
+    val crop: IntArray,
+    val deinterlace: Boolean,
+    /** 0 off, 1 light, 2 strong. */
+    val denoise: Int,
+    val logo: Bitmap?,
+    /** 0 top left, 1 top right, 2 bottom left, 3 bottom right. */
+    val logoCorner: Int,
+    val logoOpacity: Float,
+)
+
+private const val VERTEX = """
+attribute vec2 position;
+attribute vec2 coordinate;
+uniform mat4 transform;
+varying vec2 at;
+void main() {
+    gl_Position = vec4(position, 0.0, 1.0);
+    at = (transform * vec4(coordinate, 0.0, 1.0)).xy;
+}
+"""
+
+private const val PICTURE = """
+#extension GL_OES_EGL_image_external : require
+precision mediump float;
+varying vec2 at;
+uniform samplerExternalOES picture;
+uniform vec2 right;
+uniform vec2 up;
+uniform float blend;
+uniform float denoise;
+void main() {
+    vec3 c = texture2D(picture, at).rgb;
+    if (blend > 0.5) {
+        c = 0.5 * c + 0.25 * (texture2D(picture, at + up).rgb + texture2D(picture, at - up).rgb);
+    }
+    if (denoise > 0.0) {
+        vec3 sum = c;
+        float total = 1.0;
+        for (int x = -1; x <= 1; x++) {
+            for (int y = -1; y <= 1; y++) {
+                if (x == 0 && y == 0) continue;
+                vec3 other = texture2D(picture, at + float(x) * right + float(y) * up).rgb;
+                float weight = max(0.0, 1.0 - distance(other, c) / denoise);
+                sum += other * weight;
+                total += weight;
+            }
+        }
+        c = sum / total;
+    }
+    gl_FragColor = vec4(c, 1.0);
+}
+"""
+
+private const val LOGO = """
+precision mediump float;
+varying vec2 at;
+uniform sampler2D picture;
+uniform float opacity;
+void main() {
+    gl_FragColor = texture2D(picture, at) * opacity;
+}
+"""
+
+private fun program(fragment: String): Int {
+    val program = GLES20.glCreateProgram()
+    for ((type, code) in listOf(GLES20.GL_VERTEX_SHADER to VERTEX, GLES20.GL_FRAGMENT_SHADER to fragment)) {
+        val shader = GLES20.glCreateShader(type)
+        GLES20.glShaderSource(shader, code)
+        GLES20.glCompileShader(shader)
+        GLES20.glAttachShader(program, shader)
+    }
+    GLES20.glLinkProgram(program)
+    val linked = IntArray(1)
+    GLES20.glGetProgramiv(program, GLES20.GL_LINK_STATUS, linked, 0)
+    check(linked[0] != 0) { "This phone's graphics chip rejected the filter: ${GLES20.glGetProgramInfoLog(program)}" }
+    return program
+}
+
+private fun floats(vararg values: Float) =
+    ByteBuffer.allocateDirect(values.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply {
+        put(values)
+        position(0)
+    }
+
+private fun quad(program: Int, position: java.nio.FloatBuffer, coordinate: java.nio.FloatBuffer, transform: FloatArray) {
+    val p = GLES20.glGetAttribLocation(program, "position")
+    val c = GLES20.glGetAttribLocation(program, "coordinate")
+    GLES20.glVertexAttribPointer(p, 2, GLES20.GL_FLOAT, false, 0, position)
+    GLES20.glEnableVertexAttribArray(p)
+    GLES20.glVertexAttribPointer(c, 2, GLES20.GL_FLOAT, false, 0, coordinate)
+    GLES20.glEnableVertexAttribArray(c)
+    GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(program, "transform"), 1, false, transform, 0)
+    GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+}
+
+fun canEncode(mime: String) = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { codec ->
+    codec.isEncoder && codec.supportedTypes.any { it.equals(mime, true) }
+}
+
+/**
+ * Writes a video-only MP4 with the chosen settings. Returns the time of the first frame and whether
+ * a hidden lead-in was cut, like [transcodeVideo].
+ */
+fun encodeFiltered(
+    source: File, output: File, settings: EncodeSettings, cancelled: () -> Boolean, progress: (Float) -> Unit,
+): Pair<Long, Boolean> {
+    if (settings.mime == MediaFormat.MIMETYPE_VIDEO_AV1 && Build.VERSION.SDK_INT < 34) error("AV1 output needs Android 14 or later")
+    check(canEncode(settings.mime)) { "This phone has no ${settings.mime.substringAfter('/').uppercase()} encoder" }
+
+    val leadIn = FileInputStream(source).use { leadInUs(it.channel) }
+    val extractor = MediaExtractor()
+    var decoder: MediaCodec? = null
+    var encoder: MediaCodec? = null
+    var muxer: MediaMuxer? = null
+    var texture: SurfaceTexture? = null
+    var decoderSurface: Surface? = null
+    var encoderSurface: Surface? = null
+    var display = EGL14.EGL_NO_DISPLAY
+    var context = EGL14.EGL_NO_CONTEXT
+    var window = EGL14.EGL_NO_SURFACE
+    val listener = HandlerThread("muxen-frames").apply { start() }
+    try {
+        extractor.setDataSource(source.absolutePath)
+        val track = extractor.firstTrack("video/") ?: error("No video track")
+        extractor.selectTrack(track)
+        val format = extractor.getTrackFormat(track)
+        fun number(key: String, fallback: Int) = if (format.containsKey(key)) format.getInteger(key) else fallback
+        val rotated = number("rotation-degrees", 0) % 180 != 0
+        val width = number(if (rotated) MediaFormat.KEY_HEIGHT else MediaFormat.KEY_WIDTH, 0)
+        val height = number(if (rotated) MediaFormat.KEY_WIDTH else MediaFormat.KEY_HEIGHT, 0)
+        val (left, top, right, bottom) = settings.crop.map { it.coerceAtLeast(0) }
+        val keptWidth = width - left - right
+        val keptHeight = height - top - bottom
+        check(keptWidth >= 64 && keptHeight >= 64) { "The crop leaves too little picture" }
+        val outHeight = minOf(keptHeight, settings.maxHeight) and 1.inv()
+        val outWidth = (keptWidth.toLong() * outHeight / keptHeight).toInt() and 1.inv()
+        val duration = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
+        val rate = number(MediaFormat.KEY_FRAME_RATE, 30).coerceIn(1, 120)
+        // HDR is asked to come out of the decoder as ordinary SDR.
+        val transfer = number(MediaFormat.KEY_COLOR_TRANSFER, 0)
+        if (Build.VERSION.SDK_INT >= 31 && (transfer == MediaFormat.COLOR_TRANSFER_ST2084 || transfer == MediaFormat.COLOR_TRANSFER_HLG)) {
+            format.setInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
+        }
+
+        val enc = MediaCodec.createEncoderByType(settings.mime)
+        encoder = enc
+        val capabilities = enc.codecInfo.getCapabilitiesForType(settings.mime)
+        val output0 = MediaFormat.createVideoFormat(settings.mime, outWidth, outHeight).apply {
+            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+            setInteger(MediaFormat.KEY_FRAME_RATE, rate)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+            val constant = MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CQ
+            if (settings.bitrate == 0 && capabilities.encoderCapabilities.isBitrateModeSupported(constant)) {
+                setInteger(MediaFormat.KEY_BITRATE_MODE, constant)
+                val range = capabilities.encoderCapabilities.qualityRange
+                setInteger(MediaFormat.KEY_QUALITY, range.lower + (range.upper - range.lower) * settings.quality / 100)
+            } else {
+                // Phones without a constant quality mode get a bit rate that matches the quality asked for.
+                val perPixel = 0.02 + 0.18 * settings.quality / 100
+                val efficient = if (settings.mime == MediaFormat.MIMETYPE_VIDEO_AVC) 1.0 else 0.65
+                val wanted = if (settings.bitrate > 0) settings.bitrate
+                else (outWidth * outHeight * rate * perPixel * efficient).toInt()
+                setInteger(MediaFormat.KEY_BIT_RATE, capabilities.videoCapabilities.bitrateRange.clamp(wanted))
+            }
+        }
+        enc.configure(output0, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        val input = enc.createInputSurface()
+        encoderSurface = input
+        enc.start()
+        val writer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        muxer = writer
+
+        display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+        val version = IntArray(2)
+        check(EGL14.eglInitialize(display, version, 0, version, 1)) { "No EGL display" }
+        val wanted = intArrayOf(
+            EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8,
+            EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, 0x3142, 1, EGL14.EGL_NONE,
+        )
+        val configs = arrayOfNulls<EGLConfig>(1)
+        val count = IntArray(1)
+        check(EGL14.eglChooseConfig(display, wanted, 0, configs, 0, 1, count, 0) && count[0] > 0) { "No EGL config" }
+        context = EGL14.eglCreateContext(
+            display, configs[0], EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0,
+        )
+        window = EGL14.eglCreateWindowSurface(display, configs[0], input, intArrayOf(EGL14.EGL_NONE), 0)
+        check(EGL14.eglMakeCurrent(display, window, window, context)) { "Cannot draw to the encoder" }
+
+        val picture = program(PICTURE)
+        val logo = program(LOGO)
+        val textures = IntArray(2)
+        GLES20.glGenTextures(2, textures, 0)
+        for ((id, target) in listOf(textures[0] to GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textures[1] to GLES20.GL_TEXTURE_2D)) {
+            GLES20.glBindTexture(target, id)
+            GLES20.glTexParameteri(target, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(target, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(target, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(target, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        }
+        settings.logo?.let { GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, it, 0) }
+
+        val frames = SurfaceTexture(textures[0])
+        texture = frames
+        val arrived = Semaphore(0)
+        frames.setOnFrameAvailableListener({ arrived.release() }, Handler(listener.looper))
+        val surface = Surface(frames)
+        decoderSurface = surface
+        val dec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
+        decoder = dec
+        dec.configure(format, surface, null, 0)
+        dec.start()
+
+        val screen = floats(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)
+        val l = left.toFloat() / width
+        val r = 1f - right.toFloat() / width
+        val b = bottom.toFloat() / height
+        val t = 1f - top.toFloat() / height
+        val kept = floats(l, b, r, b, l, t, r, t)
+        // The logo's first row is its top, so it is read upside down.
+        val whole = floats(0f, 1f, 1f, 1f, 0f, 0f, 1f, 0f)
+        val corner = settings.logo?.let {
+            val w = 2f * 0.16f
+            val h = w * outWidth / outHeight * it.height / it.width
+            val x = if (settings.logoCorner % 2 == 0) -0.95f else 0.95f - w
+            val y = if (settings.logoCorner < 2) 0.93f - h else -0.93f
+            floats(x, y, x + w, y, x, y + h, x + w, y + h)
+        }
+        val identity = FloatArray(16).also { android.opengl.Matrix.setIdentityM(it, 0) }
+        val transform = FloatArray(16)
+
+        val info = MediaCodec.BufferInfo()
+        val encoded = MediaCodec.BufferInfo()
+        var outputTrack = -1
+        var sent = 0
+        var received = 0
+        fun drain(toEnd: Boolean) {
+            var idle = System.currentTimeMillis()
+            while (true) {
+                val o = enc.dequeueOutputBuffer(encoded, if (toEnd || sent - received > 8) 10_000L else 0L)
+                if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    outputTrack = writer.addTrack(enc.outputFormat)
+                    writer.start()
+                } else if (o >= 0) {
+                    idle = System.currentTimeMillis()
+                    if (encoded.size > 0 && encoded.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
+                        writer.writeSampleData(outputTrack, enc.getOutputBuffer(o)!!, encoded)
+                        received++
+                    }
+                    enc.releaseOutputBuffer(o, false)
+                    if (encoded.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
+                } else if (!toEnd) {
+                    return
+                } else {
+                    check(System.currentTimeMillis() - idle < 60_000) { "The video encoder did not finish" }
+                }
+            }
+        }
+
+        var inputDone = false
+        var startUs = Long.MIN_VALUE
+        var shown = 0L
+        var idleSince = System.currentTimeMillis()
+        val showFrom = showFromUs(extractor.sampleTime, leadIn)
+        val hidden = leadIn > 0 || extractor.sampleTime < -100_000
+        while (!cancelled()) {
+            if (!inputDone) {
+                val i = dec.dequeueInputBuffer(10_000)
+                if (i >= 0) {
+                    val size = extractor.readSampleData(dec.getInputBuffer(i)!!, 0)
+                    if (size < 0) {
+                        dec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        inputDone = true
+                    } else {
+                        dec.queueInputBuffer(i, 0, size, extractor.sampleTime + DECODER_SHIFT_US, 0)
+                        extractor.advance()
+                    }
+                }
+            }
+            val o = dec.dequeueOutputBuffer(info, 10_000)
+            if (o < 0) {
+                check(System.currentTimeMillis() - idleSince < 20_000) { "The video decoder stopped responding" }
+                continue
+            }
+            idleSince = System.currentTimeMillis()
+            val time = info.presentationTimeUs - DECODER_SHIFT_US
+            val wantedFrame = info.size > 0 && (!hidden || time >= showFrom - 20_000)
+            dec.releaseOutputBuffer(o, wantedFrame)
+            if (wantedFrame) {
+                check(arrived.tryAcquire(5, TimeUnit.SECONDS)) { "A decoded frame did not arrive" }
+                frames.updateTexImage()
+                frames.getTransformMatrix(transform)
+                if (startUs == Long.MIN_VALUE) startUs = time
+                val at = if (hidden) maxOf(0L, time - startUs) else time
+
+                GLES20.glViewport(0, 0, outWidth, outHeight)
+                GLES20.glDisable(GLES20.GL_BLEND)
+                GLES20.glUseProgram(picture)
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textures[0])
+                GLES20.glUniform2f(GLES20.glGetUniformLocation(picture, "right"), transform[0] / width, transform[1] / width)
+                GLES20.glUniform2f(GLES20.glGetUniformLocation(picture, "up"), transform[4] / height, transform[5] / height)
+                GLES20.glUniform1f(GLES20.glGetUniformLocation(picture, "blend"), if (settings.deinterlace) 1f else 0f)
+                GLES20.glUniform1f(GLES20.glGetUniformLocation(picture, "denoise"), floatArrayOf(0f, 0.08f, 0.18f)[settings.denoise])
+                quad(picture, screen, kept, transform)
+                if (corner != null) {
+                    GLES20.glEnable(GLES20.GL_BLEND)
+                    GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                    GLES20.glUseProgram(logo)
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures[1])
+                    GLES20.glUniform1f(GLES20.glGetUniformLocation(logo, "opacity"), settings.logoOpacity)
+                    quad(logo, corner, whole, identity)
+                }
+                EGLExt.eglPresentationTimeANDROID(display, window, at * 1000)
+                check(EGL14.eglSwapBuffers(display, window)) { "The encoder refused a frame" }
+                sent++
+                drain(false)
+                if (System.currentTimeMillis() - shown > 1000) {
+                    shown = System.currentTimeMillis()
+                    if (duration > 0) progress((at.toFloat() / duration).coerceIn(0f, 1f))
+                }
+            }
+            if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+        }
+        if (!cancelled()) {
+            check(sent > 0) { "No frames could be read" }
+            enc.signalEndOfInputStream()
+            drain(true)
+            writer.stop()
+        }
+        return maxOf(0L, startUs) to hidden
+    } finally {
+        runCatching { decoder?.stop() }
+        decoder?.release()
+        runCatching { encoder?.stop() }
+        encoder?.release()
+        if (display != EGL14.EGL_NO_DISPLAY) {
+            EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+            if (window != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, window)
+            if (context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context)
+            EGL14.eglReleaseThread()
+        }
+        decoderSurface?.release()
+        encoderSurface?.release()
+        texture?.release()
+        runCatching { muxer?.release() }
+        extractor.release()
+        listener.quitSafely()
+    }
+}

@@ -294,6 +294,10 @@ object ToolEngine {
         listOf("-i", inputPath, "-map", "0", "-c", "copy"), outputPath,
     )
 
+    /** Copies the streams picked by [options] into the container the output name asks for. */
+    fun export(inputPath: String, options: List<String>, outputPath: String): String? =
+        remux(listOf("-i", inputPath) + options, outputPath)
+
     /** Copies only the sound, leaving out the part before the shown start of the clip. */
     fun trimAudio(inputPath: String, outputPath: String): String? = remux(
         listOf("-i", inputPath, "-map", "0:a", "-ss", "0", "-c", "copy"), outputPath,

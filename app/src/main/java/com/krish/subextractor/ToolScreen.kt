@@ -3,10 +3,12 @@ package com.krish.subextractor
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -45,9 +47,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Saved sets of choices, per tool. */
@@ -125,7 +130,7 @@ private fun ToolList(state: ToolState) {
         modifier = Modifier.fillMaxWidth(),
     )
     val words = ListPlace.query.trim().split(' ').filter { it.isNotEmpty() }
-    val shown = TOOLS.filter { tool -> words.all { "${tool.title} ${tool.line} ${tool.group}".contains(it, ignoreCase = true) } }
+    val shown = TOOLS.filterNot { it.hidden }.filter { tool -> words.all { "${tool.title} ${tool.line} ${tool.group}".contains(it, ignoreCase = true) } }
 
     Column(Modifier.verticalScroll(ListPlace.scroll).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val pinned = shown.filter { it.id in favourites }.map { "Favourites" to it }
@@ -258,6 +263,11 @@ private fun ToolPage(tool: Tool, state: ToolState, askNotifications: () -> Unit)
                 }) { Text("Share") }
             }
         }
+        state.image?.takeIf { state.running == null }?.let { path ->
+            val picture = remember(path, state.result) { BitmapFactory.decodeFile(path)?.asImageBitmap() }
+            if (picture != null) Image(picture, contentDescription = null, modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
+        }
+        JobFiles(tool, values, files)
         if (tool.fields.any { it.kind == Kind.CHOICE || it.kind == Kind.TOGGLE || tool.id == "preset" || tool.id == "rename" }) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(presetName, { presetName = it }, label = { Text("Preset name") }, singleLine = true, modifier = Modifier.weight(1f))
@@ -327,5 +337,42 @@ private fun FieldInput(field: Field, values: MutableMap<String, String>, files: 
             Text(field.label, modifier = Modifier.weight(1f))
             Switch(values[field.key] == "true", { values[field.key] = it.toString() })
         }
+    }
+}
+
+/** The choices and chosen files of a job, saved so that it can be run again later. */
+@Composable
+private fun JobFiles(tool: Tool, values: MutableMap<String, String>, files: MutableMap<String, List<Uri>>) {
+    val context = LocalContext.current
+    fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            val saved = JSONObject().put("tool", tool.id)
+            val options = JSONObject()
+            tool.fields.filter(::remembered).forEach { options.put(it.key, values[it.key].orEmpty()) }
+            val chosen = JSONObject()
+            files.forEach { (key, uris) -> chosen.put(key, JSONArray().also { a -> uris.forEach { a.put(it.toString()) } }) }
+            saved.put("values", options).put("files", chosen)
+            context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(saved.toString(2).toByteArray()) }
+        }.onSuccess { toast("Job saved") }.onFailure { toast("Could not save the job") }
+    }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            val saved = JSONObject(context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }.decodeToString())
+            require(saved.getString("tool") == tool.id) { "This job file is for another tool" }
+            val options = saved.getJSONObject("values")
+            options.keys().forEach { values[it] = options.getString(it) }
+            val chosen = saved.getJSONObject("files")
+            chosen.keys().forEach { key ->
+                val uris = chosen.getJSONArray(key)
+                files[key] = (0 until uris.length()).map { Uri.parse(uris.getString(it)) }
+            }
+        }.onSuccess { toast("Job loaded") }.onFailure { toast(it.message ?: "Could not load the job") }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = { save.launch("${tool.id}.muxjob.json") }) { Text("Save job file") }
+        TextButton(onClick = { open.launch(arrayOf("*/*")) }) { Text("Load job file") }
     }
 }

@@ -27,26 +27,26 @@ private const val VIDEO = "Video and audio"
 private const val SUBS = "Subtitles"
 private const val FILES = "Files and sharing"
 
-private fun video(label: String = "Video") = Field("video", label, Kind.FILE)
+internal fun video(label: String = "Video") = Field("video", label, Kind.FILE)
 
-private fun subtitle(key: String = "subtitle", label: String = "Subtitle file") = Field(key, label, Kind.FILE)
+internal fun subtitle(key: String = "subtitle", label: String = "Subtitle file") = Field(key, label, Kind.FILE)
 
-private fun choice(key: String, label: String, vararg options: String) =
+internal fun choice(key: String, label: String, vararg options: String) =
     Field(key, label, Kind.CHOICE, options.toList(), options[0])
 
-private fun File.base() = name.substringBeforeLast('.')
+internal fun File.base() = name.substringBeforeLast('.')
 
-private fun readSub(file: File) = decodeSubtitle(file.readBytes())
+internal fun readSub(file: File) = decodeSubtitle(file.readBytes())
 
-private fun isAss(file: File) = file.extension.lowercase() in listOf("ass", "ssa")
+internal fun isAss(file: File) = file.extension.lowercase() in listOf("ass", "ssa")
 
-private fun cuesOf(file: File): List<Cue> {
+internal fun cuesOf(file: File): List<Cue> {
     val cues = if (isAss(file)) assCues(readSub(file)) else parseCues(readSub(file))
     if (cues.isEmpty()) throw IOException("No subtitle lines found in ${file.name}. Use .srt, .vtt or .ass.")
     return cues
 }
 
-private fun ToolRun.writeSub(name: String, text: String): String {
+internal fun ToolRun.writeSub(name: String, text: String): String {
     val out = out(name)
     out.writeText(text)
     return "Saved to " + publish(out)
@@ -59,7 +59,7 @@ private val AUDIO_CODES = mapOf(
     "bn" to "ben", "es" to "spa", "fr" to "fre", "de" to "ger", "pt" to "por", "ru" to "rus",
 )
 
-private fun code(language: String) = language.lowercase().substringBefore('-').let { AUDIO_CODES[it] ?: it }
+internal fun code(language: String) = language.lowercase().substringBefore('-').let { AUDIO_CODES[it] ?: it }
 
 /** "--sync" options that move the audio of [source] by [ms]. */
 private fun ToolRun.delayAudio(source: File, ms: Long): List<String> =
@@ -265,7 +265,7 @@ private fun ToolRun.join(): String {
     return "Joined in this order:\n${parts.joinToString("\n") { it.name }}\nSaved to ${publish(out)}"
 }
 
-private fun frames(context: Context, file: File, count: Int): List<Pair<Long, Bitmap>> {
+internal fun frames(context: Context, file: File, count: Int): List<Pair<Long, Bitmap>> {
     val retriever = MediaMetadataRetriever()
     return try {
         retriever.setDataSource(context, Uri.fromFile(file))
@@ -279,7 +279,7 @@ private fun frames(context: Context, file: File, count: Int): List<Pair<Long, Bi
     }
 }
 
-private fun sheet(rows: List<List<Pair<String, Bitmap>>>, cell: Int): Bitmap {
+internal fun sheet(rows: List<List<Pair<String, Bitmap>>>, cell: Int): Bitmap {
     val first = rows.first().first().second
     val height = cell * first.height / first.width
     val columns = rows.maxOf { it.size }
@@ -301,7 +301,7 @@ private fun sheet(rows: List<List<Pair<String, Bitmap>>>, cell: Int): Bitmap {
     return out
 }
 
-private fun savePng(bitmap: Bitmap, file: File) = file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+internal fun savePng(bitmap: Bitmap, file: File) = file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
 
 private fun ToolRun.samples(): String {
     val source = file("video")
@@ -325,19 +325,8 @@ private fun ToolRun.samples(): String {
     return report
 }
 
-private fun ToolRun.convertAudio(): String {
-    val source = file("video")
-    val opus = text("codec") == "Opus"
-    val out = out("${source.base()}.${if (opus) "ogg" else "m4a"}")
-    transcodeAudio(source, out, opus, text("bitrate").substringBefore(' ').toInt() * 1000, cancelled) {
-        status("Converting the audio", it)
-    }
-    if (cancelled()) return ""
-    return "Stereo, ${formatBytes(out.length())}.\nSaved to ${publish(out)}"
-}
-
 /** Puts a freshly encoded picture together with the sound and subtitles of [source]. */
-private fun ToolRun.rejoin(
+internal fun ToolRun.rejoin(
     picture: File, source: File, start: Pair<Long, Boolean>, audio: File?, out: File,
 ) {
     val (startUs, hidden) = start
@@ -363,7 +352,7 @@ private fun ToolRun.rejoin(
 private fun clock(ms: Long) = "%02d:%02d:%02d.%03d".format(ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
 
 /** Thirty seconds from about a third of the way in, starting on a keyframe. Returns the clip and its start. */
-private fun ToolRun.testClip(source: File): Pair<File, Long> {
+internal fun ToolRun.testClip(source: File): Pair<File, Long> {
     val length = identify(source).durationMs ?: 0L
     var start = 0L
     if (length > 40_000) {
@@ -556,7 +545,7 @@ private fun ToolRun.upload(): String {
     }
 }
 
-private fun ToolRun.report(source: File): String {
+internal fun ToolRun.report(source: File): String {
     val report = MediaInfoProbe.read(source.absolutePath, source.name) ?: throw IOException("MediaInfo could not read ${source.name}.")
     return report.sections.joinToString("\n\n") { section ->
         section.title + "\n" + section.fields.joinToString("\n") { "${it.label.padEnd(32)}: ${it.value}" }
@@ -629,7 +618,7 @@ private fun ToolRun.compare(): String {
     return lines.toString()
 }
 
-val TOOLS: List<Tool> = listOf(
+private val BASE_TOOLS: List<Tool> = listOf(
     Tool("preset", MUX, "Mux with a preset", "Keep the languages you like, in one tap", "Mux", listOf(
         video(), Field("extra", "Extra audio or subtitles", Kind.FILES, optional = true),
         Field("audio", "Audio languages to keep", Kind.TEXT, default = "jpn"),
@@ -670,10 +659,6 @@ val TOOLS: List<Tool> = listOf(
         video(), choice("grid", "Grid", "3x3", "3x4", "4x4", "2x3"),
         Field("seconds", "Sample length in seconds (0 for none)", Kind.TEXT, default = "30"),
     )) { samples() },
-    Tool("audio", VIDEO, "Convert audio", "To AAC or Opus", "Convert", listOf(
-        video("Video or audio"), choice("codec", "Codec", "AAC", "Opus"),
-        choice("bitrate", "Bitrate", "128 kb/s", "96 kb/s", "192 kb/s", "256 kb/s"),
-    )) { convertAudio() },
     Tool("compress", VIDEO, "Compress to size", "For example 500 MB", "Compress", listOf(
         video(), Field("size", "Target size in MB", Kind.TEXT, default = "500"),
         Field("test", "Test on 30 seconds first", Kind.TOGGLE),
@@ -717,3 +702,5 @@ val TOOLS: List<Tool> = listOf(
         video("Release A"), Field("other", "Release B", Kind.FILE),
     )) { compare() },
 )
+
+val TOOLS: List<Tool> by lazy { BASE_TOOLS + STUDIO_TOOLS }
