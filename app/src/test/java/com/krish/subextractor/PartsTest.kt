@@ -1,6 +1,8 @@
 package com.krish.subextractor
 
+import com.krish.subextractor.core.FrameClock
 import com.krish.subextractor.core.LinkFile
+import com.krish.subextractor.core.frameRate
 import com.krish.subextractor.core.fetchParts
 import com.krish.subextractor.core.planParts
 import com.krish.subextractor.core.trackExtension
@@ -59,5 +61,17 @@ class PartsTest {
             target.delete()
             record.delete()
         }
+    }
+
+    @Test fun frameClockDropsAndRepeats() {
+        assertEquals(24_000 to 1001, frameRate("23.976 film, anime"))
+        assertEquals(null, frameRate("Same as source"))
+        fun count(source: Int, num: Int, den: Int): Int {
+            val clock = FrameClock(num, den, 1_000_000L / source)
+            return (0 until source * 10).sumOf { clock.take(it * 1_000_000L / source).size }
+        }
+        assertEquals(240, count(60, 24, 1))
+        assertTrue(count(24, 60, 1) in 599..600)
+        assertEquals(240, count(30, 24_000, 1001))
     }
 }

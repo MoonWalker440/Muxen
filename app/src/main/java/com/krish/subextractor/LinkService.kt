@@ -42,7 +42,8 @@ import kotlin.concurrent.thread
 
 enum class LinkAction(val title: String) {
     INSPECT("Inspect"), MUX("Download"), EXTRACT("Download"), AUDIO("Audio only"), SAVE("Save"),
-    TRACKS("Extract tracks"), PIPELINE("Subtitle pipeline"), BATCH("Batch mux"), VIDEO("Video only")
+    TRACKS("Extract tracks"), PIPELINE("Subtitle pipeline"), BATCH("Batch mux"), VIDEO("Video only"),
+    KEEP("Video with chosen tracks")
 }
 
 /** A file the screens still have to open. */

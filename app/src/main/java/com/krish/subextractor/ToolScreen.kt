@@ -243,7 +243,9 @@ private fun ToolPage(tool: Tool, state: ToolState, askNotifications: () -> Unit)
                 }
             }
         }
-        tool.fields.forEach { field -> FieldInput(field, values, files) }
+        tool.fields.forEach { field ->
+            if (field.showIf == null || values[field.showIf] == "true") FieldInput(field, values, files)
+        }
         val ready = tool.fields.all {
             it.optional || when (it.kind) {
                 Kind.FILE, Kind.FILES -> !files[it.key].isNullOrEmpty()

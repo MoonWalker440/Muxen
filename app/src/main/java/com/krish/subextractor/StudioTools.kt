@@ -12,6 +12,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import com.krish.subextractor.core.frameRate
 import com.krish.subextractor.core.*
 import com.krish.subextractor.engine.ToolEngine
 import com.krish.subextractor.model.formatBytes
@@ -357,37 +358,80 @@ private fun ToolRun.encode(): String {
         logo,
         listOf("Top left", "Top right", "Bottom left", "Bottom right").indexOf(text("corner")).coerceAtLeast(0),
         0.85f,
+        fps = frameRate(text("fps")),
     )
+    val sound = if (on("audioOn")) audioSettings("audioCodec", "audioBitrate") else null
+    if (sound?.codec == "Opus") {
+        // Found out now rather than after a long encode.
+        val wide = identify(source).tracks.any { it.type == "audio" && (it.properties["audio_channels"]?.toIntOrNull() ?: 2) > 2 }
+        if (sound.channels !in 1..2 && (sound.channels != 0 || wide)) throw IOException("Opus needs Stereo or Mono here. Change \"Channels\".")
+    }
     val picture = File(work, "video.mp4")
     val start = encodeFiltered(source, picture, settings, cancelled) { status("Encoding", it) }
     if (cancelled()) return ""
     val out = out("$fullName ${text("codec")}${if (test) " test" else ""}.mkv")
-    rejoin(picture, source, start, null, out)
+    val newSound = sound?.let { convertSound(source, it, start.second) }
+    if (cancelled()) return ""
+    rejoin(picture, source, start, newSound, out)
     return "${formatBytes(source.length())} → ${formatBytes(out.length())}\n" + saved(out) + note
+}
+
+private fun ToolRun.audioSettings(codecKey: String, bitrateKey: String) = AudioSettings(
+    text(codecKey),
+    when (text("channels")) {
+        "Mono" -> 1
+        "Stereo" -> 2
+        "5.1" -> 6
+        else -> 0
+    },
+    (text(bitrateKey).substringBefore(' ').toIntOrNull() ?: 192) * 1000,
+    text("loudness").substringBefore(' ').toDoubleOrNull(),
+    (text("centre").toFloatOrNull() ?: 0.7f).coerceIn(0f, 2f),
+    (text("rear").toFloatOrNull() ?: 0.7f).coerceIn(0f, 2f),
+)
+
+private fun audioExtension(codec: String) = when (codec) {
+    "FLAC" -> "flac"
+    "Opus" -> "ogg"
+    else -> "m4a"
+}
+
+/**
+ * Converts every audio track of [source] and returns them in one file, keeping languages and
+ * names. Null when there is no audio. [cut] removes a hidden lead-in first, as for the picture.
+ */
+private fun ToolRun.convertSound(source: File, settings: AudioSettings, cut: Boolean): File? {
+    var input = source
+    if (cut) {
+        val trimmed = File(work, "cut.mka")
+        ToolEngine.trimAudio(source.absolutePath, trimmed.absolutePath)?.let { throw IOException("Could not cut the sound: $it") }
+        input = trimmed
+    }
+    val tracks = identify(input).tracks.filter { it.type == "audio" }
+    if (tracks.isEmpty()) return null
+    val args = mutableListOf<String>()
+    tracks.forEachIndexed { i, track ->
+        val label = if (tracks.size > 1) "Audio ${i + 1} of ${tracks.size}: " else "Audio: "
+        val single = File(work, "sound$i.mka")
+        ToolEngine.copyStreams(input.absolutePath, listOf("0:a:$i"), single.absolutePath)?.let { throw IOException(it) }
+        val converted = File(work, "sound$i.${audioExtension(settings.codec)}")
+        studioAudio(single, converted, settings, cancelled) { part, text -> status(label + text, part) }
+        single.delete()
+        if (cancelled()) return null
+        track.language?.let { args += listOf("--language", "0:$it") }
+        track.name?.let { args += listOf("--track-name", "0:$it") }
+        args += listOf("--default-track", "0:${if (track.defaultTrack == true) "yes" else "no"}", converted.absolutePath)
+    }
+    val all = File(work, "newsound.mka")
+    mkvmerge(listOf("-o", all.absolutePath) + args)
+    return all
 }
 
 private fun ToolRun.audio(): String {
     val source = file("video")
     val codec = text("codec")
-    val extension = when (codec) {
-        "FLAC" -> "flac"
-        "Opus" -> "ogg"
-        else -> "m4a"
-    }
-    val out = out("${source.base()}.$extension")
-    val settings = AudioSettings(
-        codec,
-        when (text("channels")) {
-            "Mono" -> 1
-            "Stereo" -> 2
-            "5.1" -> 6
-            else -> 0
-        },
-        (text("bitrate").substringBefore(' ').toIntOrNull() ?: 192) * 1000,
-        text("loudness").substringBefore(' ').toDoubleOrNull(),
-        (text("centre").toFloatOrNull() ?: 0.7f).coerceIn(0f, 2f),
-        (text("rear").toFloatOrNull() ?: 0.7f).coerceIn(0f, 2f),
-    )
+    val out = out("${source.base()}.${audioExtension(codec)}")
+    val settings = audioSettings("codec", "bitrate")
     val done = studioAudio(source, out, settings, cancelled) { part, text -> status(text, part) }
     if (cancelled()) return ""
     var result = "$done ${formatBytes(out.length())}\n" + saved(out)
@@ -609,7 +653,18 @@ val STUDIO_TOOLS: List<Tool> = listOf(
         toggle("deinterlace", "Deinterlace"), choice("denoise", "Noise reduction", "Off", "Light", "Strong"),
         Field("logo", "Logo picture", Kind.FILE, optional = true),
         choice("corner", "Logo position", "Top right", "Top left", "Bottom left", "Bottom right"),
+        choice(
+            "fps", "Frame rate", "Same as source", "23.976 film, anime", "24 cinema", "25 PAL TV", "29.97 NTSC TV",
+            "30 web video", "50 PAL sport", "59.94 NTSC sport", "60 games, phones", "120 high refresh",
+        ),
         toggle("test", "Test on 30 seconds first"),
+        toggle("audioOn", "Audio studio: change the audio too"),
+        choice("audioCodec", "Audio codec", "AAC", "FLAC", "Opus").onlyIf("audioOn"),
+        choice("channels", "Channels", "Keep", "Stereo", "5.1", "Mono").onlyIf("audioOn"),
+        choice("audioBitrate", "Audio bitrate (not for FLAC)", "192 kb/s", "128 kb/s", "256 kb/s", "384 kb/s", "640 kb/s").onlyIf("audioOn"),
+        choice("loudness", "Loudness", "Off", "-14 LUFS online", "-16 LUFS mobile", "-23 LUFS TV").onlyIf("audioOn"),
+        words("centre", "Stereo downmix: voice level", "0.7").onlyIf("audioOn"),
+        words("rear", "Stereo downmix: rear level", "0.7").onlyIf("audioOn"),
     )) { encode() },
     Tool("audio", VIDEO, "Audio studio", "AAC, FLAC, Opus, 5.1 and loudness", "Convert", listOf(
         pick("Video or audio"), choice("codec", "Codec", "AAC", "FLAC", "Opus"),
@@ -695,3 +750,5 @@ private fun planFromJson(text: String): List<TrackRow> {
         TrackRow(o.getString("t"), o.getInt("p"), "", o.getString("l"), o.getString("n"), o.getBoolean("d"), o.getBoolean("f"), o.getBoolean("k"))
     }
 }
+
+private fun Field.onlyIf(key: String) = Field(this.key, label, kind, options, default, optional, lines, key)

@@ -31,6 +31,8 @@ class Field(
     val default: String = "",
     val optional: Boolean = false,
     val lines: Int = 1,
+    /** The key of a switch that has to be on for this field to show. */
+    val showIf: String? = null,
 )
 
 class Tool(

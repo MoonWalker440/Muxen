@@ -123,3 +123,32 @@ fun fetchParts(
     failure.get()?.let { throw it }
     return !cancelled()
 }
+
+/** "23.976 film" → 24000/1001. Null keeps the source's own frame rate. */
+fun frameRate(label: String): Pair<Int, Int>? = when (val number = label.substringBefore(' ')) {
+    "23.976" -> 24_000 to 1001
+    "29.97" -> 30_000 to 1001
+    "59.94" -> 60_000 to 1001
+    else -> number.toIntOrNull()?.let { it to 1 }
+}
+
+/**
+ * Places source frames on an even grid of [num]/[den] frames a second: a source frame fills no
+ * slot (it is dropped), one, or several (it is repeated).
+ */
+class FrameClock(private val num: Int, private val den: Int, private val sourceFrameUs: Long) {
+    private var base = Long.MIN_VALUE
+    private var next = 0L
+
+    /** The output times that the source frame shown at [atUs] has to fill. */
+    fun take(atUs: Long): List<Long> {
+        if (base == Long.MIN_VALUE) base = atUs
+        val out = ArrayList<Long>(2)
+        while (true) {
+            val slot = base + next * 1_000_000L * den / num
+            if (slot >= atUs + sourceFrameUs / 2) return out
+            out.add(slot)
+            next++
+        }
+    }
+}

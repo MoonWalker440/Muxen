@@ -21,6 +21,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.view.Surface
 import com.krish.subextractor.core.DECODER_SHIFT_US
+import com.krish.subextractor.core.FrameClock
 import com.krish.subextractor.core.leadInUs
 import com.krish.subextractor.core.showFromUs
 import com.krish.subextractor.core.videoBitrate
@@ -54,6 +55,8 @@ class EncodeSettings(
     val flip: Boolean = false,
     /** A logo to paint over: left, top, width, height in pixels. */
     val delogo: IntArray? = null,
+    /** Frames per second as a fraction, or null to keep the source's. */
+    val fps: Pair<Int, Int>? = null,
 )
 
 private const val VERTEX = """
@@ -249,7 +252,9 @@ fun encodeFiltered(
         var outHeight = minOf(keptHeight, settings.maxHeight) and 1.inv()
         var outWidth = (keptWidth.toLong() * outHeight / keptHeight).toInt() and 1.inv()
         val duration = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
-        val rate = number(MediaFormat.KEY_FRAME_RATE, 30).coerceIn(1, 120)
+        val sourceFps = number(MediaFormat.KEY_FRAME_RATE, 30).coerceIn(1, 240)
+        val rate = settings.fps?.let { (num, den) -> Math.round(num.toFloat() / den) } ?: sourceFps.coerceAtMost(120)
+        val clock = settings.fps?.let { (num, den) -> FrameClock(num, den, 1_000_000L / sourceFps) }
         // HDR is asked to come out of the decoder as ordinary SDR.
         val transfer = number(MediaFormat.KEY_COLOR_TRANSFER, 0)
         if (Build.VERSION.SDK_INT >= 31 && (transfer == MediaFormat.COLOR_TRANSFER_ST2084 || transfer == MediaFormat.COLOR_TRANSFER_HLG)) {
@@ -267,7 +272,7 @@ fun encodeFiltered(
             // The whole file also holds sound, so only part of it is counted.
             ?: if (duration > 0) source.length() * 8 * 1_000_000 / duration * 8 / 10 else 0L
         val targetRate = if (settings.bitrate > 0) settings.bitrate else videoBitrate(
-            outWidth, outHeight, rate, settings.quality, settings.mime != MediaFormat.MIMETYPE_VIDEO_AVC,
+            outWidth, outHeight, minOf(rate, sourceFps), settings.quality, settings.mime != MediaFormat.MIMETYPE_VIDEO_AVC,
             sourceRate, outWidth.toDouble() * outHeight / (width.toDouble() * height),
         )
         fun output(profile: Boolean) = MediaFormat.createVideoFormat(settings.mime, outWidth, outHeight).apply {
@@ -436,47 +441,53 @@ fun encodeFiltered(
             val time = info.presentationTimeUs - DECODER_SHIFT_US
             val wantedFrame = info.size > 0 && (!hidden || time >= showFrom - 20_000) &&
                 time >= settings.fromUs && time < settings.toUs
-            dec.releaseOutputBuffer(o, wantedFrame)
+            // When this frame is shown in the result, and how often.
+            var slots = emptyList<Long>()
             if (wantedFrame) {
+                if (startUs == Long.MIN_VALUE) startUs = time
+                val at = if (hidden || settings.fromUs > 0) maxOf(0L, time - startUs) else time
+                slots = clock?.take(at) ?: listOf(at)
+            }
+            dec.releaseOutputBuffer(o, slots.isNotEmpty())
+            if (slots.isNotEmpty()) {
                 check(arrived.tryAcquire(5, TimeUnit.SECONDS)) { "A decoded frame did not arrive" }
                 frames.updateTexImage()
                 frames.getTransformMatrix(transform)
-                if (startUs == Long.MIN_VALUE) startUs = time
-                val at = if (hidden || settings.fromUs > 0) maxOf(0L, time - startUs) else time
-
-                GLES20.glViewport(0, 0, outWidth, outHeight)
-                GLES20.glDisable(GLES20.GL_BLEND)
-                GLES20.glUseProgram(picture)
-                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-                GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textures[0])
-                GLES20.glUniform2f(GLES20.glGetUniformLocation(picture, "right"), transform[0] / width, transform[1] / width)
-                GLES20.glUniform2f(GLES20.glGetUniformLocation(picture, "up"), transform[4] / height, transform[5] / height)
-                GLES20.glUniform1f(GLES20.glGetUniformLocation(picture, "blend"), if (settings.deinterlace) 1f else 0f)
-                GLES20.glUniform1f(GLES20.glGetUniformLocation(picture, "denoise"), floatArrayOf(0f, 0.08f, 0.18f)[settings.denoise])
-                val box = settings.delogo
-                if (box == null) GLES20.glUniform4f(GLES20.glGetUniformLocation(picture, "box"), 2f, 2f, 2f, 2f)
-                else GLES20.glUniform4f(
-                    GLES20.glGetUniformLocation(picture, "box"), box[0].toFloat() / width, 1f - (box[1] + box[3]).toFloat() / height,
-                    (box[0] + box[2]).toFloat() / width, 1f - box[1].toFloat() / height,
-                )
-                GLES20.glUniform2f(GLES20.glGetUniformLocation(picture, "across"), transform[0], transform[1])
-                GLES20.glUniform2f(GLES20.glGetUniformLocation(picture, "along"), transform[4], transform[5])
-                quad(picture, screen, kept, transform)
-                if (corner != null) {
-                    GLES20.glEnable(GLES20.GL_BLEND)
-                    GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
-                    GLES20.glUseProgram(logo)
-                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures[1])
-                    GLES20.glUniform1f(GLES20.glGetUniformLocation(logo, "opacity"), settings.logoOpacity)
-                    quad(logo, corner, whole, identity)
+                for (at in slots) {
+                    GLES20.glViewport(0, 0, outWidth, outHeight)
+                    GLES20.glDisable(GLES20.GL_BLEND)
+                    GLES20.glUseProgram(picture)
+                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                    GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textures[0])
+                    GLES20.glUniform2f(GLES20.glGetUniformLocation(picture, "right"), transform[0] / width, transform[1] / width)
+                    GLES20.glUniform2f(GLES20.glGetUniformLocation(picture, "up"), transform[4] / height, transform[5] / height)
+                    GLES20.glUniform1f(GLES20.glGetUniformLocation(picture, "blend"), if (settings.deinterlace) 1f else 0f)
+                    GLES20.glUniform1f(GLES20.glGetUniformLocation(picture, "denoise"), floatArrayOf(0f, 0.08f, 0.18f)[settings.denoise])
+                    val box = settings.delogo
+                    if (box == null) GLES20.glUniform4f(GLES20.glGetUniformLocation(picture, "box"), 2f, 2f, 2f, 2f)
+                    else GLES20.glUniform4f(
+                        GLES20.glGetUniformLocation(picture, "box"), box[0].toFloat() / width, 1f - (box[1] + box[3]).toFloat() / height,
+                        (box[0] + box[2]).toFloat() / width, 1f - box[1].toFloat() / height,
+                    )
+                    GLES20.glUniform2f(GLES20.glGetUniformLocation(picture, "across"), transform[0], transform[1])
+                    GLES20.glUniform2f(GLES20.glGetUniformLocation(picture, "along"), transform[4], transform[5])
+                    quad(picture, screen, kept, transform)
+                    if (corner != null) {
+                        GLES20.glEnable(GLES20.GL_BLEND)
+                        GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                        GLES20.glUseProgram(logo)
+                        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures[1])
+                        GLES20.glUniform1f(GLES20.glGetUniformLocation(logo, "opacity"), settings.logoOpacity)
+                        quad(logo, corner, whole, identity)
+                    }
+                    EGLExt.eglPresentationTimeANDROID(display, window, at * 1000)
+                    check(EGL14.eglSwapBuffers(display, window)) { "The encoder refused a frame" }
+                    sent++
+                    drain(false)
                 }
-                EGLExt.eglPresentationTimeANDROID(display, window, at * 1000)
-                check(EGL14.eglSwapBuffers(display, window)) { "The encoder refused a frame" }
-                sent++
-                drain(false)
                 if (System.currentTimeMillis() - shown > 1000) {
                     shown = System.currentTimeMillis()
-                    if (duration > 0) progress((at.toFloat() / duration).coerceIn(0f, 1f))
+                    if (duration > 0) progress((slots.last().toFloat() / duration).coerceIn(0f, 1f))
                 }
             }
             if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0 || time >= settings.toUs) break

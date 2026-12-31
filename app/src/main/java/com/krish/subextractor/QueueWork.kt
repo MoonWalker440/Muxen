@@ -51,6 +51,7 @@ class QueueWork(
                 LinkAction.TRACKS -> extractTracks(source(), item.picks)
                 LinkAction.AUDIO -> extractTracks(source(), null)
                 LinkAction.VIDEO -> videoFromLink(source())
+                LinkAction.KEEP -> videoFromLink(source())
                 else -> downloadThen()
             }
         } finally {
@@ -92,7 +93,7 @@ class QueueWork(
                     Outcome(ItemStatus.DONE, "Saved to ${saved.place}")
                 }
                 LinkAction.PIPELINE -> pipeline(done)
-                LinkAction.VIDEO -> videoOnly(done)
+                LinkAction.VIDEO, LinkAction.KEEP -> keepOnly(done)
                 else -> Outcome(ItemStatus.READY, "Downloaded. Tap Open.", done.absolutePath)
             }
         } catch (e: Exception) {
@@ -102,24 +103,26 @@ class QueueWork(
         }
     }
 
-    /** Keeps the picture only: no audio, subtitles or fonts. */
-    private fun videoOnly(video: File): Outcome {
-        report(null, "Removing the audio and subtitles")
+    /** The picture and the chosen tracks, as FFmpeg "-map" values. Fonts go with subtitles. */
+    private fun keptMaps(fonts: Boolean): List<String> =
+        listOf("0:V") + item.picks.map { "0:${if (it.type == "audio") "a" else "s"}:${it.index}" } +
+            if (fonts && item.picks.any { it.type != "audio" }) listOf("0:t?") else emptyList()
+
+    /** The same choice, made on a file that had to be downloaded whole. */
+    private fun keepOnly(video: File): Outcome {
+        report(null, "Writing the chosen tracks")
         needSpace(video.length() + 20L * 1024 * 1024)
         val result = File(work, videoName())
-        val args = listOf(
-            CommandBuilder.MKVMERGE, "-o", result.absolutePath, "--no-audio", "--no-subtitles", "--no-attachments",
-            video.absolutePath,
-        )
-        val merged = ToolEngine.runBlockingCommand(args, timeoutSeconds = 3600)
-        if (merged.exitCode !in 0..1 || !result.isFile) throw IOException("Could not write the video on its own.")
+        ToolEngine.copyStreams(video.absolutePath, keptMaps(video.extension.lowercase() == "mkv"), result.absolutePath)
+            ?.let { throw IOException(it) }
         report(null, "Saving")
         val saved = publish(result, result.name)
         video.parentFile?.deleteRecursively()
         return Outcome(ItemStatus.DONE, "Saved to ${saved.place}")
     }
 
-    private fun videoName() = item.name.substringBeforeLast('.') + " (video only).mkv"
+    private fun videoName() = item.name.substringBeforeLast('.') +
+        (if (item.picks.isEmpty()) " (video only).mkv" else " (chosen tracks).mkv")
 
     private fun index(file: LinkFile): Mp4Index? {
         if (!file.ranges || file.deflated || file.size <= 0) return null
@@ -128,8 +131,8 @@ class QueueWork(
     }
 
     /**
-     * Saves the picture of a linked file without keeping the whole file. From MP4 only the
-     * picture's bytes are downloaded. Other files are read once and the sound is thrown away.
+     * Saves the picture, plus any chosen tracks, without keeping the whole file. From MP4 only
+     * those bytes are downloaded. Other files are read once and the rest is thrown away.
      */
     private fun videoFromLink(file: LinkFile): Outcome {
         val result = File(work, videoName())
@@ -137,26 +140,30 @@ class QueueWork(
         if (File(root, "${item.id}.part").isFile) return downloadThen()
         val index = index(file)
         if (index != null) {
-            val wanted = mergeRanges(index.video().flatMap { it.ranges }, 0)
-            if (wanted.isEmpty()) throw IOException("This file has no video track.")
-            val sparse = fetch(file, wanted, "video only") ?: return paused()
+            if (index.video().isEmpty()) throw IOException("This file has no video track.")
+            val chosen = index.video() + item.picks.map {
+                (if (it.type == "audio") index.audio() else index.subtitles()).getOrNull(it.index)
+                    ?: throw IOException("A chosen track was not found in the file.")
+            }
+            val wanted = mergeRanges(chosen.flatMap { it.ranges }, 0)
+            val sparse = fetch(file, wanted, if (item.picks.isEmpty()) "video only" else "chosen tracks") ?: return paused()
             report(null, "Writing the video")
-            ToolEngine.copyStreams(sparse.absolutePath, listOf("0:V"), result.absolutePath)?.let { throw IOException(it) }
+            ToolEngine.copyStreams(sparse.absolutePath, keptMaps(false), result.absolutePath)?.let { throw IOException(it) }
             dropFetched()
         } else {
             needSpace(if (file.size > 0) file.size else 200L * 1024 * 1024)
             var read = 0L
-            val error = ToolEngine.copyStreamsFrom(listOf("0:V"), result.absolutePath) { sink ->
+            val error = ToolEngine.copyStreamsFrom(keptMaps(true), result.absolutePath) { sink ->
                 pipeFile(file, sink, cancelled) {
                     read = it
-                    progress("Keeping the video, read", it, file.size)
+                    progress("Keeping your tracks, read", it, file.size)
                 }
             }
             if (cancelled()) return paused()
             if (error != null) {
                 // Some files cannot be read as a stream. Fall back only if little data was used.
                 if (read < 64L * 1024 * 1024) return downloadThen()
-                throw IOException("Could not separate the video while streaming: $error")
+                throw IOException("Could not separate the tracks while streaming: $error")
             }
         }
         report(null, "Saving")

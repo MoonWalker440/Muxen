@@ -131,7 +131,7 @@ fun LinkDialog(askNotifications: () -> Unit) {
         val wide = Modifier.fillMaxWidth().height(48.dp)
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = space) {
             if (selected != null && tracks != null) {
-                item { Text("Choose what to extract", style = MaterialTheme.typography.titleMedium) }
+                item { Text("Choose audio and subtitles", style = MaterialTheme.typography.titleMedium) }
                 itemsIndexed(tracks) { index, pick ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = index in state.pickedTracks, onCheckedChange = { Links.pickTrack(index) })
@@ -142,11 +142,21 @@ fun LinkDialog(askNotifications: () -> Unit) {
                     Button(
                         onClick = {
                             askNotifications()
+                            Links.start(context, listOf(selected), LinkAction.KEEP, tracks.filterIndexed { i, _ -> i in state.pickedTracks })
+                        },
+                        modifier = wide,
+                    ) { Text(if (state.pickedTracks.isEmpty()) "Download video only" else "Download video with these tracks") }
+                }
+                item { Text("MP4: only the video and ticked tracks are downloaded. MKV: the whole file is read, but only your choice is saved.", style = MaterialTheme.typography.bodySmall) }
+                item {
+                    FilledTonalButton(
+                        onClick = {
+                            askNotifications()
                             Links.start(context, listOf(selected), LinkAction.TRACKS, tracks.filterIndexed { i, _ -> i in state.pickedTracks })
                         },
                         enabled = state.pickedTracks.isNotEmpty(),
                         modifier = wide,
-                    ) { Text("Extract selected") }
+                    ) { Text("Extract the ticked tracks only") }
                 }
             } else if (selected != null) {
                 item { LinkRow(selected.name, selected.size, archiveKind(selected.name) != null, onClick = null) }
@@ -155,7 +165,7 @@ fun LinkDialog(askNotifications: () -> Unit) {
                     item { Button(onClick = { Links.browse(selected) }, enabled = ready, modifier = wide) { Text("Look inside") } }
                 } else {
                     item { Button(onClick = { Links.inspect(context, selected) }, enabled = ready, modifier = wide) { Text("Inspect without downloading") } }
-                    item { FilledTonalButton(onClick = { Links.loadTracks(context, selected) }, enabled = ready, modifier = wide) { Text("Extract chosen tracks only") } }
+                    item { FilledTonalButton(onClick = { Links.loadTracks(context, selected) }, enabled = ready, modifier = wide) { Text("Choose audio and subtitles") } }
                     item { FilledTonalButton(onClick = { start(listOf(selected), LinkAction.VIDEO) }, enabled = ready, modifier = wide) { Text("Save video only (no audio or subtitles)") } }
                     item { Text("Video or audio only: MP4 downloads just that part. MKV still has to be read in full, but only the part you chose is kept.", style = MaterialTheme.typography.bodySmall) }
                     item { FilledTonalButton(onClick = { start(listOf(selected), LinkAction.AUDIO) }, enabled = ready, modifier = wide) { Text("Save audio only") } }
