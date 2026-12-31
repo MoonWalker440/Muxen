@@ -24,7 +24,9 @@ class AndroidRegexTest {
     }
 
     @Test fun bitrateIsNeverStarved() {
-        assertTrue(videoBitrate(1920, 1080, 24, 60, true, 500_000, 1.0) > 2_000_000)
+        // 6.7 Mbps of picture becomes about half; a thin source never grows.
+        assertTrue(videoBitrate(1920, 1080, 24, 60, true, 6_700_000, 1.0) in 3_200_000..3_500_000)
+        assertTrue(videoBitrate(1920, 1080, 24, 60, true, 500_000, 1.0) <= 500_000)
         assertTrue(videoBitrate(1920, 1080, 24, 90, false, 0, 1.0) > videoBitrate(1920, 1080, 24, 45, false, 0, 1.0))
     }
 }

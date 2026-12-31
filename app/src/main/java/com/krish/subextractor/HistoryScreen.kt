@@ -46,12 +46,23 @@ private fun share(context: Context, uri: String) {
     }.onFailure { Toast.makeText(context, "The file is no longer there", Toast.LENGTH_SHORT).show() }
 }
 
+private enum class Filter(val label: String) { ALL("All"), DONE("Done"), FAILED("Failed"), SUBTITLES("Subtitle files") }
+
 @Composable
 fun HistoryScreen() {
     val context = LocalContext.current
     val entries by History.list.collectAsState()
+    val records by TaskLog.list.collectAsState()
+    var filter by remember { mutableStateOf(Filter.ALL) }
     var clear by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { History.load(context) } }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            History.load(context)
+            TaskLog.load(context)
+        }
+    }
+    val shown = records.filter { filter == Filter.ALL || (filter == Filter.DONE && it.ok) || (filter == Filter.FAILED && !it.ok) }
+    val empty = if (filter == Filter.SUBTITLES) entries.isEmpty() else shown.isEmpty()
 
     Scaffold(
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -59,7 +70,7 @@ fun HistoryScreen() {
             ScreenHeader(
                 "History",
                 modifier = Modifier.padding(horizontal = ScreenHorizontalPadding, vertical = 12.dp),
-                actions = { if (entries.isNotEmpty()) TextButton(onClick = { clear = true }) { Text("Clear") } },
+                actions = { if (!empty) TextButton(onClick = { clear = true }) { Text("Clear") } },
             )
         },
     ) { padding ->
@@ -68,18 +79,27 @@ fun HistoryScreen() {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (entries.isEmpty()) {
+            item {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Filter.entries.forEach {
+                        FilterChip(selected = filter == it, onClick = { filter = it }, label = { Text(it.label) })
+                    }
+                }
+            }
+            if (empty) {
                 item {
                     EmptyStateCard(
                         icon = Icons.Default.DateRange,
                         title = "Nothing here yet",
-                        body = "Finished subtitles show up here.",
+                        body = "Finished and failed tasks show up here.",
                         compact = true,
                     )
                 }
             }
-            items(entries, key = { it.id }) { entry ->
-                Box(Modifier.animateItem()) { HistoryCard(entry) }
+            if (filter == Filter.SUBTITLES) {
+                items(entries, key = { it.id }) { entry -> Box(Modifier.animateItem()) { HistoryCard(entry) } }
+            } else {
+                items(shown, key = { "task${it.id}" }) { record -> Box(Modifier.animateItem()) { RecordCard(record) } }
             }
         }
     }
@@ -87,16 +107,49 @@ fun HistoryScreen() {
     if (clear) {
         AlertDialog(
             onDismissRequest = { clear = false },
-            title = { Text("Clear history?") },
-            text = { Text("Your saved .srt files are not deleted.") },
+            title = { Text("Clear ${if (filter == Filter.ALL) "history" else filter.label.lowercase()}?") },
+            text = { Text("Your saved files are not deleted.") },
             confirmButton = {
                 TextButton(onClick = {
-                    History.remove(context, entries.map { it.id }.toSet())
+                    when (filter) {
+                        Filter.SUBTITLES -> History.remove(context, entries.map { it.id }.toSet())
+                        Filter.ALL -> {
+                            TaskLog.clear(context)
+                            History.remove(context, entries.map { it.id }.toSet())
+                        }
+                        else -> TaskLog.remove(context, shown.map { it.id }.toSet())
+                    }
                     clear = false
                 }) { Text("Clear") }
             },
             dismissButton = { TextButton(onClick = { clear = false }) { Text("Cancel") } },
         )
+    }
+}
+
+@Composable
+private fun RecordCard(record: TaskRecord) {
+    val context = LocalContext.current
+    ElevatedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(record.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        (if (record.ok) "Done · " else "Failed · ") + DateUtils.formatDateTime(
+                            context, record.time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME,
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (record.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    )
+                }
+                IconButton(onClick = { TaskLog.remove(context, setOf(record.id)) }) { Icon(Icons.Default.Delete, "Remove") }
+            }
+            Text(record.message, style = MaterialTheme.typography.bodySmall, maxLines = 6, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (TaskLog.canRetry(record)) {
+                TextButton(onClick = { TaskLog.retry(context, record) }) { Text(if (record.ok) "Run again" else "Retry") }
+            }
+        }
     }
 }
 

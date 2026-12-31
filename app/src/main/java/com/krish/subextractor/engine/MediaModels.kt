@@ -323,49 +323,7 @@ object IdentificationParser {
         }
     }
 
-    fun defaultExtension(type: String, codec: String): String {
-        val upper = codec.uppercase()
-        return when {
-            type == "video" -> when {
-                upper.startsWith("V_MPEG4/ISO/AVC") -> "h264"
-                upper.startsWith("V_MPEGH/ISO/HEVC") -> "h265"
-                upper.startsWith("V_MPEG4/ISO/") -> "m4v"
-                upper.startsWith("V_MPEG2") -> "m2v"
-                upper.startsWith("V_MPEG1") -> "m1v"
-                upper.startsWith("V_VP8") || upper.startsWith("V_VP9") || upper.startsWith("V_AV1") -> "ivf"
-                upper.startsWith("V_THEORA") -> "ogv"
-                upper.startsWith("V_PRORES") -> "mov"
-                else -> "bin"
-            }
-            type == "audio" -> when {
-                upper.startsWith("A_AAC") -> "aac"
-                upper.startsWith("A_AC3") -> "ac3"
-                upper.startsWith("A_EAC3") -> "eac3"
-                upper.startsWith("A_DTS") -> "dts"
-                upper.startsWith("A_TRUEHD") || upper.startsWith("A_MLP") -> "thd"
-                upper.startsWith("A_FLAC") -> "flac"
-                upper.startsWith("A_OPUS") -> "opus"
-                upper.startsWith("A_VORBIS") -> "ogg"
-                upper.startsWith("A_MPEG/L3") -> "mp3"
-                upper.startsWith("A_MPEG/L2") -> "mp2"
-                upper.startsWith("A_PCM") -> "pcm"
-                upper.startsWith("A_ALAC") -> "caf"
-                upper.startsWith("A_WAVPACK") -> "wv"
-                else -> "bin"
-            }
-            type == "subtitles" -> when {
-                upper.startsWith("S_TEXT/UTF8") -> "srt"
-                upper.startsWith("S_TEXT/ASS") || upper.startsWith("S_TEXT/SSA") -> "ass"
-                upper.startsWith("S_TEXT/WEBVTT") -> "vtt"
-                upper.startsWith("S_HDMV/PGS") -> "sup"
-                upper.startsWith("S_VOBSUB") -> "sub"
-                upper.startsWith("S_DVBSUB") -> "sub"
-                upper.startsWith("S_TEXT/") -> "txt"
-                else -> "bin"
-            }
-            else -> "bin"
-        }
-    }
+    fun defaultExtension(type: String, codec: String): String = com.krish.subextractor.core.trackExtension(type, codec)
 
     private fun JSONArray?.stringList(): List<String> {
         if (this == null) return emptyList()

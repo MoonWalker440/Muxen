@@ -40,7 +40,10 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
-enum class LinkAction { INSPECT, MUX, EXTRACT, AUDIO, SAVE, TRACKS, PIPELINE, BATCH, VIDEO }
+enum class LinkAction(val title: String) {
+    INSPECT("Inspect"), MUX("Download"), EXTRACT("Download"), AUDIO("Audio only"), SAVE("Save"),
+    TRACKS("Extract tracks"), PIPELINE("Subtitle pipeline"), BATCH("Batch mux"), VIDEO("Video only")
+}
 
 /** A file the screens still have to open. */
 data class LinkResult(val action: LinkAction, val path: String, val name: String, val source: LinkFile?)
@@ -99,6 +102,9 @@ object Queue {
         val manager = context.getSystemService(android.net.ConnectivityManager::class.java)
         return manager.activeNetwork != null && !manager.isActiveNetworkMetered
     }
+
+    /** The last download handed to the screens, which is no longer in [items]. */
+    @Volatile var opened: QueueItem? = null
 
     /** Set to stop the running item: its id. */
     @Volatile var stopId = 0L
@@ -189,6 +195,8 @@ object Queue {
 
     fun deleteFiles(context: Context, item: QueueItem) {
         File(folder(context), "${item.id}.part").delete()
+        File(folder(context), "${item.id}.sparse.mp4").delete()
+        File(folder(context), "${item.id}.sparse.done").delete()
         File(folder(context), "work_${item.id}").deleteRecursively()
         File(folder(context), "ready_${item.id}").deleteRecursively()
     }
@@ -197,6 +205,7 @@ object Queue {
     fun open(context: Context, id: Long) {
         val item = items.value.firstOrNull { it.id == id && it.status == ItemStatus.READY } ?: return
         val path = item.readyPath ?: return
+        opened = item
         items.update { list -> list.filterNot { it.id == id } }
         save(context)
         Links.state.update { it.copy(result = LinkResult(item.action, path, item.name, item.file), open = false) }
@@ -491,6 +500,20 @@ class LinkService : Service() {
             Queue.change(item.id) { it.copy(status = ItemStatus.WAITING, text = "Waiting") }
         }
         Queue.save(this)
+        record(item.id)
+    }
+
+    /** Puts a finished or failed item into History. */
+    private fun record(id: Long) {
+        val end = Queue.items.value.firstOrNull { it.id == id }
+            ?: Queue.opened?.takeIf { it.id == id } ?: return
+        if (end.status != ItemStatus.DONE && end.status != ItemStatus.FAILED && end.status != ItemStatus.READY) return
+        val ok = end.status != ItemStatus.FAILED
+        TaskLog.add(
+            this,
+            TaskRecord(0, "${end.action.title}: ${end.name}", System.currentTimeMillis(), ok, end.text),
+            if (ok) null else { context -> Queue.resume(context, id) },
+        )
     }
 
     private fun notification(text: String, fraction: Float?): Notification =

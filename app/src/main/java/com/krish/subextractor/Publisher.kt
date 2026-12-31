@@ -17,13 +17,16 @@ class Saved(val place: String, val uri: String)
 
 /** Copies [file] to Download/Muxen. */
 fun publishFile(context: Context, file: File, name: String): Saved {
+    // Music and video apps find a file by its type, not by its name.
+    val type = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
+        ?: "application/octet-stream"
     val chosen = context.getSharedPreferences("settings", 0).getString("outputTree", null)
     if (chosen != null) {
         // If the chosen folder is gone, the file still goes to Downloads below.
         var created: DocumentFile? = null
         try {
             val folder = DocumentFile.fromTreeUri(context, Uri.parse(chosen)) ?: throw IOException("No folder")
-            val target = folder.createFile("application/octet-stream", name) ?: throw IOException("No file")
+            val target = folder.createFile(type, name) ?: throw IOException("No file")
             created = target
             (context.contentResolver.openOutputStream(target.uri) ?: throw IOException("No stream")).use { out ->
                 file.inputStream().use { it.copyTo(out, 256 * 1024) }
@@ -36,7 +39,7 @@ fun publishFile(context: Context, file: File, name: String): Saved {
     if (Build.VERSION.SDK_INT >= 29) {
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-            put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
+            put(MediaStore.MediaColumns.MIME_TYPE, type)
             put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Muxen")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }

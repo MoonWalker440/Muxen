@@ -4,11 +4,13 @@ package com.krish.subextractor
 
 import android.content.Context
 import android.net.Uri
+import com.krish.subextractor.core.LinkException
 import com.krish.subextractor.core.LinkFile
 import com.krish.subextractor.core.Mp4Index
 import com.krish.subextractor.core.decodeSubtitle
 import com.krish.subextractor.core.download
-import com.krish.subextractor.core.fetchRanges
+import com.krish.subextractor.core.fetchParts
+import com.krish.subextractor.core.planParts
 import com.krish.subextractor.core.languageOf
 import com.krish.subextractor.core.languageTag
 import com.krish.subextractor.core.mergeRanges
@@ -48,6 +50,7 @@ class QueueWork(
                 LinkAction.BATCH -> batchMux()
                 LinkAction.TRACKS -> extractTracks(source(), item.picks)
                 LinkAction.AUDIO -> extractTracks(source(), null)
+                LinkAction.VIDEO -> videoFromLink(source())
                 else -> downloadThen()
             }
         } finally {
@@ -99,18 +102,100 @@ class QueueWork(
         }
     }
 
-    /** Drops every audio track; the picture, subtitles, chapters and fonts stay as they are. */
+    /** Keeps the picture only: no audio, subtitles or fonts. */
     private fun videoOnly(video: File): Outcome {
-        report(null, "Removing the audio")
+        report(null, "Removing the audio and subtitles")
         needSpace(video.length() + 20L * 1024 * 1024)
-        val result = File(work, item.name.substringBeforeLast('.') + " (video only).mkv")
-        val args = listOf(CommandBuilder.MKVMERGE, "-o", result.absolutePath, "--no-audio", video.absolutePath)
+        val result = File(work, videoName())
+        val args = listOf(
+            CommandBuilder.MKVMERGE, "-o", result.absolutePath, "--no-audio", "--no-subtitles", "--no-attachments",
+            video.absolutePath,
+        )
         val merged = ToolEngine.runBlockingCommand(args, timeoutSeconds = 3600)
-        if (merged.exitCode !in 0..1 || !result.isFile) throw IOException("Could not write the video without its audio.")
+        if (merged.exitCode !in 0..1 || !result.isFile) throw IOException("Could not write the video on its own.")
         report(null, "Saving")
         val saved = publish(result, result.name)
         video.parentFile?.deleteRecursively()
         return Outcome(ItemStatus.DONE, "Saved to ${saved.place}")
+    }
+
+    private fun videoName() = item.name.substringBeforeLast('.') + " (video only).mkv"
+
+    private fun index(file: LinkFile): Mp4Index? {
+        if (!file.ranges || file.deflated || file.size <= 0) return null
+        report(null, "Reading the track list")
+        return readMp4Index(file.reader(), file.size)
+    }
+
+    /**
+     * Saves the picture of a linked file without keeping the whole file. From MP4 only the
+     * picture's bytes are downloaded. Other files are read once and the sound is thrown away.
+     */
+    private fun videoFromLink(file: LinkFile): Outcome {
+        val result = File(work, videoName())
+        // A download that an older version left behind is used as it is.
+        if (File(root, "${item.id}.part").isFile) return downloadThen()
+        val index = index(file)
+        if (index != null) {
+            val wanted = mergeRanges(index.video().flatMap { it.ranges }, 0)
+            if (wanted.isEmpty()) throw IOException("This file has no video track.")
+            val sparse = fetch(file, wanted, "video only") ?: return paused()
+            report(null, "Writing the video")
+            ToolEngine.copyStreams(sparse.absolutePath, listOf("0:V"), result.absolutePath)?.let { throw IOException(it) }
+            dropFetched()
+        } else {
+            needSpace(if (file.size > 0) file.size else 200L * 1024 * 1024)
+            var read = 0L
+            val error = ToolEngine.copyStreamsFrom(listOf("0:V"), result.absolutePath) { sink ->
+                pipeFile(file, sink, cancelled) {
+                    read = it
+                    progress("Keeping the video, read", it, file.size)
+                }
+            }
+            if (cancelled()) return paused()
+            if (error != null) {
+                // Some files cannot be read as a stream. Fall back only if little data was used.
+                if (read < 64L * 1024 * 1024) return downloadThen()
+                throw IOException("Could not separate the video while streaming: $error")
+            }
+        }
+        report(null, "Saving")
+        val saved = publish(result, result.name)
+        return Outcome(ItemStatus.DONE, "Saved to ${saved.place}")
+    }
+
+    private fun sparseFile() = File(root, "${item.id}.sparse.mp4")
+
+    private fun dropFetched() {
+        sparseFile().delete()
+        File(root, "${item.id}.sparse.done").delete()
+    }
+
+    /**
+     * Downloads only [wanted] into a file that is otherwise empty apart from the file's index.
+     * Returns null when paused; the next run continues from there.
+     */
+    private fun fetch(file: LinkFile, wanted: List<LongRange>, what: String): File? {
+        val sparse = sparseFile()
+        val record = File(root, "${item.id}.sparse.done")
+        val parts = planParts(wanted)
+        val bytes = parts.sumOf { it.last - it.first + 1 }
+        if (!sparse.isFile || sparse.length() != file.size) {
+            record.delete()
+            needSpace(bytes * 2 + 80L * 1024 * 1024)
+            writeSample(file.reader(), file.size, sparse)
+        }
+        val onBytes = { done: Long ->
+            progress("Downloading $what (file is ${formatBytes(file.size)}):", done, bytes)
+        }
+        try {
+            if (!fetchParts(file, parts, sparse, record, cancelled, 4, onBytes)) return null
+        } catch (e: LinkException) {
+            // Some hosts refuse several connections at once.
+            Thread.sleep(5000)
+            if (!fetchParts(file, parts, sparse, record, cancelled, 1, onBytes)) return null
+        }
+        return sparse
     }
 
     /**
@@ -123,11 +208,7 @@ class QueueWork(
         fun maps(chosen: List<TrackPick>?) =
             chosen?.map { "0:${if (it.type == "audio") "a" else "s"}:${it.index}" } ?: listOf("0:a")
 
-        var index: Mp4Index? = null
-        if (file.ranges && !file.deflated && file.size > 0) {
-            report(null, "Reading the track list")
-            index = readMp4Index(file.reader(), file.size)
-        }
+        val index = index(file)
         if (index != null) {
             val chosen = if (wantsAllAudio) {
                 index.audio()
@@ -139,16 +220,10 @@ class QueueWork(
             }
             if (chosen.isEmpty()) throw IOException("This file has no audio track.")
             val wanted = mergeRanges(chosen.flatMap { it.ranges }, 0)
-            val needed = wanted.sumOf { it.last - it.first + 1 }
-            needSpace(needed * 2 + 80L * 1024 * 1024)
-            // Empty apart from the file's index and the chosen tracks.
-            val sparse = File(work, "source.mp4")
-            writeSample(file.reader(), file.size, sparse)
-            val span = mergeRanges(wanted, 4L * 1024 * 1024).sumOf { it.last - it.first + 1 }
-            if (!fetchRanges(file, wanted, sparse, cancelled) { progress("Reading", it, span) }) return paused()
+            val sparse = fetch(file, wanted, if (wantsAllAudio) "audio only" else "chosen tracks") ?: return paused()
             report(null, "Writing the tracks")
             ToolEngine.copyStreams(sparse.absolutePath, maps(picks), joined.absolutePath)?.let { throw IOException(it) }
-            sparse.delete()
+            dropFetched()
         } else {
             needSpace(200L * 1024 * 1024)
             ToolEngine.copyStreamsFrom(maps(picks), joined.absolutePath) { sink ->
@@ -160,8 +235,16 @@ class QueueWork(
             if (cancelled()) return paused()
         }
         report(null, "Saving")
-        val places = split(joined, item.name, File(work, "out")).map { publish(it, it.name).place }
+        val places = split(joined, item.name, File(work, "out")).map { playable(it) }.map { publish(it, it.name).place }
         return Outcome(ItemStatus.DONE, "${places.size} ${if (places.size == 1) "file" else "files"} saved to ${places.firstOrNull()}")
+    }
+
+    /** Raw AAC is put in an .m4a so that players can seek in it, where the engine can do that. */
+    private fun playable(track: File): File {
+        if (track.extension != "aac") return track
+        val m4a = File(track.parentFile, track.nameWithoutExtension + ".m4a")
+        val failed = ToolEngine.copyStreams(track.absolutePath, listOf("0:a"), m4a.absolutePath) != null
+        return if (failed || m4a.length() == 0L) track else m4a
     }
 
     /** Turns each track of a Matroska file into its own file, such as .srt or .aac. */

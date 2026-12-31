@@ -259,10 +259,18 @@ private fun LinkFile.stream(offset: Long, length: Long? = null): InputStream {
         connection.disconnect()
         throw LinkException("This server cannot start in the middle of a file.")
     }
+    val expected = connection.contentLengthLong
     return object : java.io.FilterInputStream(connection.inputStream) {
+        private var seen = 0L
+
+        override fun read(): Int = super.read().also { if (it >= 0) seen++ }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { if (it > 0) seen += it }
+
         override fun close() {
-            // Dropping the connection avoids reading the rest of a large file.
-            connection.disconnect()
+            // A finished reply leaves the connection open for the next request. Otherwise it is
+            // dropped, which avoids reading the rest of a large file.
+            if (expected >= 0 && seen >= expected) super.close() else connection.disconnect()
         }
     }
 }

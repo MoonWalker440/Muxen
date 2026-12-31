@@ -164,6 +164,49 @@ private fun quad(program: Int, position: java.nio.FloatBuffer, coordinate: java.
     GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
 }
 
+/** The bit rate of the picture alone, measured at a few places. 0 when it cannot be told. */
+private fun pictureRate(source: File, duration: Long): Long {
+    if (duration <= 0 || Build.VERSION.SDK_INT < 28) return 0
+    val extractor = MediaExtractor()
+    return try {
+        extractor.setDataSource(source.absolutePath)
+        extractor.selectTrack(extractor.firstTrack("video/") ?: return 0)
+        var bytes = 0L
+        var spanUs = 0L
+        for (place in 1..8) {
+            extractor.seekTo(duration * place / 9, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            var first = Long.MAX_VALUE
+            var last = Long.MIN_VALUE
+            var frames = 0
+            var sum = 0L
+            while (frames < 240) {
+                val size = extractor.sampleSize
+                if (size < 0) break
+                sum += size
+                first = minOf(first, extractor.sampleTime)
+                last = maxOf(last, extractor.sampleTime)
+                frames++
+                if (!extractor.advance()) break
+            }
+            if (frames > 1 && last > first) {
+                bytes += sum
+                spanUs += (last - first) * frames / (frames - 1)
+            }
+        }
+        if (spanUs > 0) bytes * 8 * 1_000_000 / spanUs else 0
+    } catch (e: Exception) {
+        0
+    } finally {
+        extractor.release()
+    }
+}
+
+/** Asks the chip to run as fast as it can, since nothing is being shown live. */
+private fun MediaFormat.hurry() {
+    setInteger(MediaFormat.KEY_PRIORITY, 1)
+    setInteger(MediaFormat.KEY_OPERATING_RATE, Short.MAX_VALUE.toInt())
+}
+
 fun canEncode(mime: String) = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { codec ->
     codec.isEncoder && codec.supportedTypes.any { it.equals(mime, true) }
 }
@@ -220,15 +263,19 @@ fun encodeFiltered(
         // Sizes the encoder cannot take come out broken, so both are rounded to what it asks for.
         outWidth -= outWidth % maxOf(2, video.widthAlignment)
         outHeight -= outHeight % maxOf(2, video.heightAlignment)
-        val sourceRate = if (duration > 0) source.length() * 8 * 1_000_000 / duration else 0L
+        val sourceRate = pictureRate(source, duration).takeIf { it > 0 }
+            // The whole file also holds sound, so only part of it is counted.
+            ?: if (duration > 0) source.length() * 8 * 1_000_000 / duration * 8 / 10 else 0L
         val targetRate = if (settings.bitrate > 0) settings.bitrate else videoBitrate(
             outWidth, outHeight, rate, settings.quality, settings.mime != MediaFormat.MIMETYPE_VIDEO_AVC,
             sourceRate, outWidth.toDouble() * outHeight / (width.toDouble() * height),
         )
         fun output(profile: Boolean) = MediaFormat.createVideoFormat(settings.mime, outWidth, outHeight).apply {
+            if (profile) hurry()
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_FRAME_RATE, rate)
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+            // Fewer full frames leave more of the bit rate for detail.
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 5)
             // Constant quality is unreliable on many phones (blurry, stuttering video), so a bit rate is used.
             setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
             setInteger(MediaFormat.KEY_BIT_RATE, video.bitrateRange.clamp(targetRate))
@@ -299,7 +346,14 @@ fun encodeFiltered(
         val dec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
         decoder = dec
         format.setInteger("allow-frame-drop", 0)
-        dec.configure(format, surface, null, 0)
+        val plain = if (Build.VERSION.SDK_INT >= 29) MediaFormat(format) else format
+        if (Build.VERSION.SDK_INT >= 29) format.hurry()
+        try {
+            dec.configure(format, surface, null, 0)
+        } catch (e: Exception) {
+            dec.reset()
+            dec.configure(plain, surface, null, 0)
+        }
         dec.start()
 
         val screen = floats(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)
@@ -332,7 +386,7 @@ fun encodeFiltered(
         fun drain(toEnd: Boolean) {
             var idle = System.currentTimeMillis()
             while (true) {
-                val o = enc.dequeueOutputBuffer(encoded, if (toEnd || sent - received > 8) 10_000L else 0L)
+                val o = enc.dequeueOutputBuffer(encoded, if (toEnd || sent - received > 16) 5_000L else 0L)
                 if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     outputTrack = writer.addTrack(enc.outputFormat)
                     writer.start()
@@ -360,17 +414,17 @@ fun encodeFiltered(
         val hidden = leadIn > 0 || extractor.sampleTime < -100_000
         if (settings.fromUs > 0) extractor.seekTo(settings.fromUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
         while (!cancelled()) {
-            if (!inputDone) {
-                val i = dec.dequeueInputBuffer(10_000)
-                if (i >= 0) {
-                    val size = extractor.readSampleData(dec.getInputBuffer(i)!!, 0)
-                    if (size < 0) {
-                        dec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                        inputDone = true
-                    } else {
-                        dec.queueInputBuffer(i, 0, size, extractor.sampleTime + DECODER_SHIFT_US, 0)
-                        extractor.advance()
-                    }
+            // Keep the decoder full: every free buffer is filled without waiting.
+            while (!inputDone) {
+                val i = dec.dequeueInputBuffer(0)
+                if (i < 0) break
+                val size = extractor.readSampleData(dec.getInputBuffer(i)!!, 0)
+                if (size < 0) {
+                    dec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                    inputDone = true
+                } else {
+                    dec.queueInputBuffer(i, 0, size, extractor.sampleTime + DECODER_SHIFT_US, 0)
+                    extractor.advance()
                 }
             }
             val o = dec.dequeueOutputBuffer(info, 10_000)

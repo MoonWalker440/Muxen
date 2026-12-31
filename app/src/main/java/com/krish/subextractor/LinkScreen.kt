@@ -156,7 +156,8 @@ fun LinkDialog(askNotifications: () -> Unit) {
                 } else {
                     item { Button(onClick = { Links.inspect(context, selected) }, enabled = ready, modifier = wide) { Text("Inspect without downloading") } }
                     item { FilledTonalButton(onClick = { Links.loadTracks(context, selected) }, enabled = ready, modifier = wide) { Text("Extract chosen tracks only") } }
-                    item { FilledTonalButton(onClick = { start(listOf(selected), LinkAction.VIDEO) }, enabled = ready, modifier = wide) { Text("Save video only (no audio)") } }
+                    item { FilledTonalButton(onClick = { start(listOf(selected), LinkAction.VIDEO) }, enabled = ready, modifier = wide) { Text("Save video only (no audio or subtitles)") } }
+                    item { Text("Video or audio only: MP4 downloads just that part. MKV still has to be read in full, but only the part you chose is kept.", style = MaterialTheme.typography.bodySmall) }
                     item { FilledTonalButton(onClick = { start(listOf(selected), LinkAction.AUDIO) }, enabled = ready, modifier = wide) { Text("Save audio only") } }
                     item { FilledTonalButton(onClick = { start(listOf(selected), LinkAction.MUX) }, enabled = ready, modifier = wide) { Text("Download and mux") } }
                     item { FilledTonalButton(onClick = { start(listOf(selected), LinkAction.EXTRACT) }, enabled = ready, modifier = wide) { Text("Download and extract") } }

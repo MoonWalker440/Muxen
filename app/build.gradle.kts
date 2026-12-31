@@ -26,8 +26,8 @@ android {
         applicationId = "com.krish.subextractor"
         minSdk = 28
         targetSdk = 36
-        versionCode = 24
-        versionName = "2.4"
+        versionCode = 25
+        versionName = "2.5"
 
         ndk {
             abiFilters += "arm64-v8a"

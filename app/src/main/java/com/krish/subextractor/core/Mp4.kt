@@ -6,6 +6,7 @@ class Mp4Track(val id: Long, val handler: String, val ranges: List<LongRange>)
 
 /** [chapterIds] are text tracks that only hold chapter names. */
 class Mp4Index(val tracks: List<Mp4Track>, val chapterIds: Set<Long>) {
+    fun video() = tracks.filter { it.handler == "vide" }
     fun audio() = tracks.filter { it.handler == "soun" }
     fun subtitles() = tracks.filter { it.handler in SUBTITLE_HANDLERS && it.id !in chapterIds }
 }

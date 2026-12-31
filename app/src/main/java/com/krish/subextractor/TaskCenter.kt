@@ -97,7 +97,7 @@ object TaskLog {
         lastId = maxOf(System.currentTimeMillis(), lastId + 1)
         val stored = record.copy(id = lastId)
         if (retry != null) retries[lastId] = retry
-        list.value = (listOf(stored) + list.value).take(50)
+        list.value = (listOf(stored) + list.value).take(300)
         save(context)
         Notify.finished(context, stored)
     }
@@ -106,6 +106,13 @@ object TaskLog {
     fun clear(context: Context) {
         list.value = emptyList()
         retries.clear()
+        save(context)
+    }
+
+    @Synchronized
+    fun remove(context: Context, ids: Set<Long>) {
+        list.value = list.value.filterNot { it.id in ids }
+        ids.forEach { retries.remove(it) }
         save(context)
     }
 
@@ -264,11 +271,6 @@ fun TasksDialog() {
             if (!any) Text("Nothing is running.", color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             Heading("Finished")
-            queue.filter { it.status == ItemStatus.DONE }.forEach { item ->
-                TaskCard(item.name, item.text) {
-                    TextButton(onClick = { Queue.remove(context, item.id) }) { Text("Remove") }
-                }
-            }
             records.forEach { record ->
                 val when_ = DateUtils.getRelativeTimeSpanString(record.time).toString()
                 TaskCard(record.title, "$when_ · ${record.message}", failed = !record.ok) {

@@ -145,7 +145,7 @@ fun SettingsScreen(
         Section("Engine") {
             Text(
                 when {
-                    engine.ready -> "Ready · ${engine.toolCount} tools · ${engine.abi}"
+                    engine.ready -> "Ready · MKVToolNix (${engine.toolCount} programs) and FFmpeg · ${engine.abi}"
                     !engine.checked -> "Checking…"
                     else -> "Not ready · ${engine.abi}"
                 },
