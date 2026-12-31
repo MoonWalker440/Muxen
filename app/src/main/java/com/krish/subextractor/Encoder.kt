@@ -221,7 +221,7 @@ fun encodeFiltered(
         outWidth -= outWidth % maxOf(2, video.widthAlignment)
         outHeight -= outHeight % maxOf(2, video.heightAlignment)
         val sourceRate = if (duration > 0) source.length() * 8 * 1_000_000 / duration else 0L
-        val wanted = if (settings.bitrate > 0) settings.bitrate else videoBitrate(
+        val targetRate = if (settings.bitrate > 0) settings.bitrate else videoBitrate(
             outWidth, outHeight, rate, settings.quality, settings.mime != MediaFormat.MIMETYPE_VIDEO_AVC,
             sourceRate, outWidth.toDouble() * outHeight / (width.toDouble() * height),
         )
@@ -231,7 +231,7 @@ fun encodeFiltered(
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
             // Constant quality is unreliable on many phones (blurry, stuttering video), so a bit rate is used.
             setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
-            setInteger(MediaFormat.KEY_BIT_RATE, video.bitrateRange.clamp(wanted))
+            setInteger(MediaFormat.KEY_BIT_RATE, video.bitrateRange.clamp(targetRate))
             // Matching colour tags stop the picture looking washed out.
             setInteger(
                 MediaFormat.KEY_COLOR_STANDARD,
