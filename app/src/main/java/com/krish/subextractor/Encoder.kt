@@ -23,6 +23,7 @@ import android.view.Surface
 import com.krish.subextractor.core.DECODER_SHIFT_US
 import com.krish.subextractor.core.leadInUs
 import com.krish.subextractor.core.showFromUs
+import com.krish.subextractor.core.videoBitrate
 import java.io.File
 import java.io.FileInputStream
 import java.nio.ByteBuffer
@@ -33,7 +34,7 @@ import java.util.concurrent.TimeUnit
 class EncodeSettings(
     /** A MediaFormat video type. */
     val mime: String,
-    /** 1 to 100, used when [bitrate] is 0. */
+    /** 1 to 100, picks the bit rate when [bitrate] is 0. */
     val quality: Int,
     val bitrate: Int,
     val maxHeight: Int,
@@ -70,7 +71,11 @@ void main() {
 
 private const val PICTURE = """
 #extension GL_OES_EGL_image_external : require
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 varying vec2 at;
 uniform samplerExternalOES picture;
 uniform vec2 right;
@@ -114,7 +119,11 @@ void main() {
 """
 
 private const val LOGO = """
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 varying vec2 at;
 uniform sampler2D picture;
 uniform float opacity;
@@ -194,8 +203,8 @@ fun encodeFiltered(
         val keptWidth = width - left - right
         val keptHeight = height - top - bottom
         check(keptWidth >= 64 && keptHeight >= 64) { "The crop leaves too little picture" }
-        val outHeight = minOf(keptHeight, settings.maxHeight) and 1.inv()
-        val outWidth = (keptWidth.toLong() * outHeight / keptHeight).toInt() and 1.inv()
+        var outHeight = minOf(keptHeight, settings.maxHeight) and 1.inv()
+        var outWidth = (keptWidth.toLong() * outHeight / keptHeight).toInt() and 1.inv()
         val duration = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
         val rate = number(MediaFormat.KEY_FRAME_RATE, 30).coerceIn(1, 120)
         // HDR is asked to come out of the decoder as ordinary SDR.
@@ -207,25 +216,45 @@ fun encodeFiltered(
         val enc = MediaCodec.createEncoderByType(settings.mime)
         encoder = enc
         val capabilities = enc.codecInfo.getCapabilitiesForType(settings.mime)
-        val output0 = MediaFormat.createVideoFormat(settings.mime, outWidth, outHeight).apply {
+        val video = capabilities.videoCapabilities
+        // Sizes the encoder cannot take come out broken, so both are rounded to what it asks for.
+        outWidth -= outWidth % maxOf(2, video.widthAlignment)
+        outHeight -= outHeight % maxOf(2, video.heightAlignment)
+        val sourceRate = if (duration > 0) source.length() * 8 * 1_000_000 / duration else 0L
+        val wanted = if (settings.bitrate > 0) settings.bitrate else videoBitrate(
+            outWidth, outHeight, rate, settings.quality, settings.mime != MediaFormat.MIMETYPE_VIDEO_AVC,
+            sourceRate, outWidth.toDouble() * outHeight / (width.toDouble() * height),
+        )
+        fun output(profile: Boolean) = MediaFormat.createVideoFormat(settings.mime, outWidth, outHeight).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_FRAME_RATE, rate)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
-            val constant = MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CQ
-            if (settings.bitrate == 0 && capabilities.encoderCapabilities.isBitrateModeSupported(constant)) {
-                setInteger(MediaFormat.KEY_BITRATE_MODE, constant)
-                val range = capabilities.encoderCapabilities.qualityRange
-                setInteger(MediaFormat.KEY_QUALITY, range.lower + (range.upper - range.lower) * settings.quality / 100)
-            } else {
-                // Phones without a constant quality mode get a bit rate that matches the quality asked for.
-                val perPixel = 0.02 + 0.18 * settings.quality / 100
-                val efficient = if (settings.mime == MediaFormat.MIMETYPE_VIDEO_AVC) 1.0 else 0.65
-                val wanted = if (settings.bitrate > 0) settings.bitrate
-                else (outWidth * outHeight * rate * perPixel * efficient).toInt()
-                setInteger(MediaFormat.KEY_BIT_RATE, capabilities.videoCapabilities.bitrateRange.clamp(wanted))
+            // Constant quality is unreliable on many phones (blurry, stuttering video), so a bit rate is used.
+            setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
+            setInteger(MediaFormat.KEY_BIT_RATE, video.bitrateRange.clamp(wanted))
+            // Matching colour tags stop the picture looking washed out.
+            setInteger(
+                MediaFormat.KEY_COLOR_STANDARD,
+                if (outHeight >= 720) MediaFormat.COLOR_STANDARD_BT709 else MediaFormat.COLOR_STANDARD_BT601_NTSC,
+            )
+            setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)
+            setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
+            // Reordered frames upset the MP4 writer on some phones.
+            if (Build.VERSION.SDK_INT >= 29) setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
+            if (profile && settings.mime == MediaFormat.MIMETYPE_VIDEO_AVC) {
+                capabilities.profileLevels.filter { it.profile == MediaCodecInfo.CodecProfileLevel.AVCProfileHigh }
+                    .maxByOrNull { it.level }?.let {
+                        setInteger(MediaFormat.KEY_PROFILE, it.profile)
+                        setInteger(MediaFormat.KEY_LEVEL, it.level)
+                    }
             }
         }
-        enc.configure(output0, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        try {
+            enc.configure(output(true), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        } catch (e: Exception) {
+            enc.reset()
+            enc.configure(output(false), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        }
         val input = enc.createInputSurface()
         encoderSurface = input
         enc.start()
@@ -269,6 +298,7 @@ fun encodeFiltered(
         decoderSurface = surface
         val dec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
         decoder = dec
+        format.setInteger("allow-frame-drop", 0)
         dec.configure(format, surface, null, 0)
         dec.start()
 

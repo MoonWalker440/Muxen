@@ -26,8 +26,8 @@ android {
         applicationId = "com.krish.subextractor"
         minSdk = 28
         targetSdk = 36
-        versionCode = 23
-        versionName = "2.3"
+        versionCode = 24
+        versionName = "2.4"
 
         ndk {
             abiFilters += "arm64-v8a"
@@ -45,16 +45,18 @@ android {
         }
     }
 
-    // The workflow builds "debug". It is optimised like a release: R8 removes unused code and
-    // the app is not debuggable, which makes Compose much smoother.
+    // "release" is the one to install: R8 removes unused code and it is not debuggable, which makes
+    // Compose much smoother. "debug" is for finding problems. Both use the same key.
     buildTypes {
-        getByName("debug") {
-            isDebuggable = false
+        getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
+
+    lint { checkReleaseBuilds = false }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

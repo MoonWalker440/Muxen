@@ -14,8 +14,8 @@ class SubtitleDoc(val texts: List<String>, val render: (List<String>) -> String)
 
 private val TIME = Regex("""^\s*(\d+:)?\d{1,2}:\d{2}[,.]\d{1,3}\s*-->.*""")
 private val HTML = Regex("""</?[a-zA-Z][^>]*>""")
-private val OVERRIDE = Regex("""\{[^}]*}""")
-private val LEADING = Regex("""^(\{[^}]*})+""")
+private val OVERRIDE = Regex("""\{[^}]*\}""")
+private val LEADING = Regex("""^(\{[^}]*\})+""")
 private val DRAWING = Regex("""\\p[1-9]""")
 
 fun parseSubtitle(content: String, extension: String): SubtitleDoc {

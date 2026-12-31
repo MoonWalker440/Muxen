@@ -89,6 +89,7 @@ class QueueWork(
                     Outcome(ItemStatus.DONE, "Saved to ${saved.place}")
                 }
                 LinkAction.PIPELINE -> pipeline(done)
+                LinkAction.VIDEO -> videoOnly(done)
                 else -> Outcome(ItemStatus.READY, "Downloaded. Tap Open.", done.absolutePath)
             }
         } catch (e: Exception) {
@@ -96,6 +97,20 @@ class QueueWork(
             if (done.isFile) done.renameTo(part)
             throw e
         }
+    }
+
+    /** Drops every audio track; the picture, subtitles, chapters and fonts stay as they are. */
+    private fun videoOnly(video: File): Outcome {
+        report(null, "Removing the audio")
+        needSpace(video.length() + 20L * 1024 * 1024)
+        val result = File(work, item.name.substringBeforeLast('.') + " (video only).mkv")
+        val args = listOf(CommandBuilder.MKVMERGE, "-o", result.absolutePath, "--no-audio", video.absolutePath)
+        val merged = ToolEngine.runBlockingCommand(args, timeoutSeconds = 3600)
+        if (merged.exitCode !in 0..1 || !result.isFile) throw IOException("Could not write the video without its audio.")
+        report(null, "Saving")
+        val saved = publish(result, result.name)
+        video.parentFile?.deleteRecursively()
+        return Outcome(ItemStatus.DONE, "Saved to ${saved.place}")
     }
 
     /**

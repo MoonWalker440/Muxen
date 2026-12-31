@@ -85,6 +85,11 @@ class ToolRun(
         val name = nameOf(uri)
         val out = File(File(work, "in${copies++}").apply { mkdirs() }, sanitizeFileName(name))
         status("Reading $name")
+        val total = runCatching {
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize }
+        }.getOrNull() ?: -1L
+        var done = 0L
+        var shown = 0L
         val input = context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot open $name")
         input.use { from ->
             out.outputStream().use { to ->
@@ -94,6 +99,11 @@ class ToolRun(
                     val n = from.read(buffer)
                     if (n < 0) break
                     to.write(buffer, 0, n)
+                    done += n
+                    if (total > 0 && System.currentTimeMillis() - shown > 500) {
+                        shown = System.currentTimeMillis()
+                        status("Reading $name", (done.toFloat() / total).coerceAtMost(1f))
+                    }
                 }
             }
         }

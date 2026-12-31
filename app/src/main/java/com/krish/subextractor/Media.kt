@@ -29,7 +29,7 @@ internal fun MediaExtractor.firstTrack(prefix: String): Int? =
 
 /** Decodes the first audio track. [onPcm] gets 16-bit samples, interleaved; return false to stop. */
 internal fun decodeAudio(
-    file: File, cancelled: () -> Boolean, onPcm: (pcm: ShortArray, channels: Int, rate: Int, part: Float) -> Boolean,
+    file: File, cancelled: () -> Boolean, startMs: Long = 0, onPcm: (pcm: ShortArray, channels: Int, rate: Int, part: Float) -> Boolean,
 ) {
     val extractor = MediaExtractor()
     var codec: MediaCodec? = null
@@ -46,6 +46,7 @@ internal fun decodeAudio(
             error("This phone cannot decode ${mime.substringAfter('/')} audio")
         }
         codec = decoder
+        if (startMs > 0) extractor.seekTo(startMs * 1000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
         decoder.start()
         val info = MediaCodec.BufferInfo()
         var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
@@ -54,17 +55,17 @@ internal fun decodeAudio(
         var inputDone = false
         var idleSince = System.currentTimeMillis()
         while (!cancelled()) {
-            if (!inputDone) {
-                val i = decoder.dequeueInputBuffer(5_000)
-                if (i >= 0) {
-                    val size = extractor.readSampleData(decoder.getInputBuffer(i)!!, 0)
-                    if (size < 0) {
-                        decoder.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                        inputDone = true
-                    } else {
-                        decoder.queueInputBuffer(i, 0, size, extractor.sampleTime.coerceAtLeast(0), 0)
-                        extractor.advance()
-                    }
+            // Every free input buffer is filled without waiting, which keeps the decoder busy.
+            while (!inputDone) {
+                val i = decoder.dequeueInputBuffer(0)
+                if (i < 0) break
+                val size = extractor.readSampleData(decoder.getInputBuffer(i)!!, 0)
+                if (size < 0) {
+                    decoder.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                    inputDone = true
+                } else {
+                    decoder.queueInputBuffer(i, 0, size, extractor.sampleTime.coerceAtLeast(0), 0)
+                    extractor.advance()
                 }
             }
             val o = decoder.dequeueOutputBuffer(info, 5_000)
@@ -106,14 +107,31 @@ internal fun decodeAudio(
     }
 }
 
-/** One loudness value for every 10 ms of the first [minutes] of sound. */
-fun loudness(file: File, cancelled: () -> Boolean, progress: (Float) -> Unit, minutes: Int = 10): FloatArray {
+private fun lengthMs(file: File): Long {
+    val extractor = MediaExtractor()
+    return try {
+        extractor.setDataSource(file.absolutePath)
+        val track = extractor.firstTrack("audio/")
+        val format = track?.let { extractor.getTrackFormat(it) }
+        if (format != null && format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) / 1000 else 0L
+    } catch (e: Exception) {
+        0L
+    } finally {
+        extractor.release()
+    }
+}
+
+/** One loudness value for every 10 ms of [minutes] of sound, starting at [startMs]. */
+fun loudness(file: File, cancelled: () -> Boolean, progress: (Float) -> Unit, minutes: Int = 10, startMs: Long = 0): FloatArray {
     val out = FloatArray(minutes * 6000)
     var filled = 0
     var sum = 0.0
     var count = 0
     var shown = 0L
-    decodeAudio(file, cancelled) { pcm, channels, rate, _ ->
+    // Progress is measured against what will really be read, not the largest amount allowed.
+    val length = lengthMs(file) - startMs
+    val expected = if (length > 0) minOf(out.size.toLong(), length / 10).coerceAtLeast(1) else out.size.toLong()
+    decodeAudio(file, cancelled, startMs) { pcm, channels, rate, _ ->
         val window = rate / 100
         var i = 0
         while (i + channels <= pcm.size && filled < out.size) {
@@ -128,7 +146,7 @@ fun loudness(file: File, cancelled: () -> Boolean, progress: (Float) -> Unit, mi
         }
         if (System.currentTimeMillis() - shown > 500) {
             shown = System.currentTimeMillis()
-            progress(filled.toFloat() / out.size)
+            progress((filled.toFloat() / expected).coerceAtMost(1f))
         }
         filled < out.size
     }

@@ -191,7 +191,7 @@ fun replaceAssStyle(content: String, name: String, fields: Map<String, String>):
         } else line.trimEnd('\r')
     }
 
-private val OVERRIDES = Regex("""\{[^}]*}""")
+private val OVERRIDES = Regex("""\{[^}]*\}""")
 
 /**
  * Puts [tags] at the start of every line that uses [style] (all lines when null). With [karaoke],

@@ -40,7 +40,7 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
-enum class LinkAction { INSPECT, MUX, EXTRACT, AUDIO, SAVE, TRACKS, PIPELINE, BATCH }
+enum class LinkAction { INSPECT, MUX, EXTRACT, AUDIO, SAVE, TRACKS, PIPELINE, BATCH, VIDEO }
 
 /** A file the screens still have to open. */
 data class LinkResult(val action: LinkAction, val path: String, val name: String, val source: LinkFile?)

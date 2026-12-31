@@ -304,3 +304,11 @@ fun seasonReport(files: List<EpisodeFile>): String {
     if (unnumbered.isNotEmpty()) out.append("\nNo episode number: ${unnumbered.joinToString()}\n")
     return out.toString().trim().ifEmpty { "All files match." }
 }
+
+/** A bit rate for [quality] (1 to 100), kept sensible next to what the source used. */
+fun videoBitrate(width: Int, height: Int, fps: Int, quality: Int, efficient: Boolean, sourceRate: Long, areaShare: Double): Int {
+    val standard = width.toDouble() * height * fps * (0.03 + 0.0018 * quality) * if (efficient) 0.65 else 1.0
+    if (sourceRate <= 0) return standard.toInt()
+    val matching = sourceRate * areaShare * (quality / 60.0) * if (efficient) 0.85 else 1.1
+    return matching.coerceIn(standard * 0.6, standard * 1.8).toInt()
+}

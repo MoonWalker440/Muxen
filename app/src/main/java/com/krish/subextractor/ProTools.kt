@@ -122,26 +122,26 @@ private fun ToolRun.editions(): String {
 private const val DECODE_MINUTES = 180
 private const val TEN_MINUTES = 60_000
 
-private fun ToolRun.soundOf(file: File, label: String) =
-    loudness(file, cancelled, { status(label, it) }, minutes = DECODE_MINUTES)
+private fun ToolRun.soundOf(file: File, label: String, minutes: Int = DECODE_MINUTES, startMs: Long = 0) =
+    loudness(file, cancelled, { status("$label ${(it * 100).toInt()}%", it) }, minutes, startMs)
 
 private fun ToolRun.skipMarkers(): String {
     val videos = files("files")
     if (videos.size < 2) throw IOException("Choose at least two episodes of the same season.")
-    val sounds = videos.mapIndexed { i, file -> soundOf(file, "Listening to ${i + 1} of ${videos.size}") }
+    val count = videos.size
+    // Only the first and last ten minutes can hold an intro or credits, so only they are decoded.
+    val heads = videos.mapIndexed { i, file -> soundOf(file, "Start of episode ${i + 1}/$count:", 10) }
+    val tailStarts = videos.map { maxOf(0L, probe(it).durationMs - TEN_MINUTES * 10L) }
+    val tails = videos.mapIndexed { i, file -> soundOf(file, "End of episode ${i + 1}/$count:", 10, tailStarts[i]) }
     if (cancelled()) return ""
     val notes = StringBuilder()
     videos.forEachIndexed { i, video ->
         status("Comparing ${video.name}", i.toFloat() / videos.size)
         val other = if (i + 1 < videos.size) i + 1 else i - 1
-        val mine = sounds[i]
-        val theirs = sounds[other]
         val length = probe(video).durationMs
-        val intro = sharedSegment(mine.copyOf(minOf(mine.size, TEN_MINUTES)), theirs.copyOf(minOf(theirs.size, TEN_MINUTES)))?.first
-        val tailStart = maxOf(0, mine.size - TEN_MINUTES)
-        val credits = sharedSegment(
-            mine.copyOfRange(tailStart, mine.size), theirs.copyOfRange(maxOf(0, theirs.size - TEN_MINUTES), theirs.size),
-        )?.first?.let { Span(it.startMs + tailStart * 10L, it.endMs + tailStart * 10L) }
+        val intro = sharedSegment(heads[i], heads[other])?.first
+        val credits = sharedSegment(tails[i], tails[other])?.first
+            ?.let { Span(it.startMs + tailStarts[i], it.endMs + tailStarts[i]) }
         val marks = sortedMapOf(0L to "Episode")
         intro?.let { marks[it.startMs] = "Intro"; marks[it.endMs] = "Episode" }
         credits?.takeIf { intro == null || it.startMs > intro.endMs }?.let {
@@ -636,7 +636,7 @@ private fun ToolRun.seasonClean(): String {
     val intro = on("intro")
     if (!intro && logo == null) throw IOException("Turn on intro removal or give a logo area.")
     if (intro && videos.size < 2) throw IOException("Finding the intro needs at least two episodes.")
-    val sounds = if (intro) videos.mapIndexed { i, file -> soundOf(file, "Listening to ${i + 1} of ${videos.size}") } else emptyList()
+    val sounds = if (intro) videos.mapIndexed { i, file -> soundOf(file, "Listening to ${i + 1} of ${videos.size}:", 10) } else emptyList()
     val notes = StringBuilder()
     videos.forEachIndexed { i, video ->
         if (cancelled()) return notes.toString()
@@ -644,9 +644,7 @@ private fun ToolRun.seasonClean(): String {
         var note = ""
         if (intro) {
             val other = if (i + 1 < videos.size) i + 1 else i - 1
-            val found = sharedSegment(
-                sounds[i].copyOf(minOf(sounds[i].size, TEN_MINUTES)), sounds[other].copyOf(minOf(sounds[other].size, TEN_MINUTES)),
-            )?.first
+            val found = sharedSegment(sounds[i], sounds[other])?.first
             if (found != null) {
                 val cut = File(work, "cut$i.mkv")
                 val length = probe(video).durationMs
@@ -783,7 +781,7 @@ private fun ToolRun.spectrogram(): String {
 
 private fun ToolRun.silenceTool(): String {
     val source = file("video")
-    val sound = soundOf(source, "Listening")
+    val sound = soundOf(source, "Listening:")
     if (cancelled()) return ""
     val length = sound.size * 10L
     val quiet = silences(sound, number("level", -45.0), (number("shortest", 2.0) * 1000).toLong())

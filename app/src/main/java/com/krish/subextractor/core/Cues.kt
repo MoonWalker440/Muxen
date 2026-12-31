@@ -26,7 +26,7 @@ fun shiftCues(cues: List<Cue>, byMs: Long): List<Cue> =
 
 /** Reads the spoken lines of an .ass or .ssa file with their times. */
 fun assCues(content: String): List<Cue> {
-    val tags = Regex("""\{[^}]*}""")
+    val tags = Regex("""\{[^}]*\}""")
     fun time(text: String): Long? {
         val m = Regex("""(\d+):(\d{2}):(\d{2})\.(\d{1,3})""").matchEntire(text.trim()) ?: return null
         val (h, min, s, part) = m.destructured

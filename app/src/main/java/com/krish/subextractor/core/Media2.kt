@@ -130,18 +130,33 @@ class TimeStretch(private val channels: Int, rate: Int, private val speed: Doubl
             if (ideal + search + window >= frames || (previous >= 0 && previous + hop + window >= frames)) break
             var start = ideal
             if (previous >= 0) {
-                // Look for the window that best continues what was just written.
-                var best = -Double.MAX_VALUE
+                // Look for the window that best continues what was just written: every 8th place first,
+                // then the places around the best one. Much faster than trying them all.
                 val wanted = previous + hop
-                for (candidate in maxOf(0, ideal - search)..ideal + search) {
-                    var score = 0.0
+                fun score(candidate: Int, step: Int): Long {
+                    var sum = 0L
                     var i = 0
                     while (i < hop) {
-                        score += input[(candidate + i) * channels].toDouble() * input[(wanted + i) * channels]
-                        i += 4
+                        sum += input[(candidate + i) * channels] * input[(wanted + i) * channels]
+                        i += step
                     }
-                    if (score > best) {
-                        best = score
+                    return sum
+                }
+                val low = maxOf(0, ideal - search)
+                var rough = low
+                var best = Long.MIN_VALUE
+                for (candidate in low..ideal + search step 8) {
+                    val s = score(candidate, 8)
+                    if (s > best) {
+                        best = s
+                        rough = candidate
+                    }
+                }
+                best = Long.MIN_VALUE
+                for (candidate in maxOf(low, rough - 7)..minOf(ideal + search, rough + 7)) {
+                    val s = score(candidate, 4)
+                    if (s > best) {
+                        best = s
                         start = candidate
                     }
                 }

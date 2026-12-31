@@ -156,6 +156,7 @@ fun LinkDialog(askNotifications: () -> Unit) {
                 } else {
                     item { Button(onClick = { Links.inspect(context, selected) }, enabled = ready, modifier = wide) { Text("Inspect without downloading") } }
                     item { FilledTonalButton(onClick = { Links.loadTracks(context, selected) }, enabled = ready, modifier = wide) { Text("Extract chosen tracks only") } }
+                    item { FilledTonalButton(onClick = { start(listOf(selected), LinkAction.VIDEO) }, enabled = ready, modifier = wide) { Text("Save video only (no audio)") } }
                     item { FilledTonalButton(onClick = { start(listOf(selected), LinkAction.AUDIO) }, enabled = ready, modifier = wide) { Text("Save audio only") } }
                     item { FilledTonalButton(onClick = { start(listOf(selected), LinkAction.MUX) }, enabled = ready, modifier = wide) { Text("Download and mux") } }
                     item { FilledTonalButton(onClick = { start(listOf(selected), LinkAction.EXTRACT) }, enabled = ready, modifier = wide) { Text("Download and extract") } }
@@ -180,6 +181,7 @@ fun LinkDialog(askNotifications: () -> Unit) {
                 val chosen = state.files.filterIndexed { i, _ -> i in state.checked }
                 item { Text("${chosen.size} selected", style = MaterialTheme.typography.titleMedium) }
                 item { Button(onClick = { start(chosen, LinkAction.SAVE) }, enabled = chosen.isNotEmpty(), modifier = wide) { Text("Queue: save to Downloads") } }
+                item { FilledTonalButton(onClick = { start(chosen, LinkAction.VIDEO) }, enabled = chosen.isNotEmpty(), modifier = wide) { Text("Queue: save video only") } }
                 item { FilledTonalButton(onClick = { start(chosen, LinkAction.AUDIO) }, enabled = chosen.isNotEmpty(), modifier = wide) { Text("Queue: save audio only") } }
                 item { FilledTonalButton(onClick = { start(chosen, LinkAction.MUX) }, enabled = chosen.isNotEmpty(), modifier = wide) { Text("Queue: download for mux") } }
                 item { PipelineBox(chosen.isNotEmpty()) { start(chosen, LinkAction.PIPELINE) } }

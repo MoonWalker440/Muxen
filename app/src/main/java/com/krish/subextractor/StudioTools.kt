@@ -601,7 +601,7 @@ val STUDIO_TOOLS: List<Tool> = listOf(
 
     Tool("encode", VIDEO, "Video encoder", "H.264, HEVC or AV1, crop, clean-up, logo", "Encode", listOf(
         pick("Video"), choice("codec", "Codec", "HEVC", "H.264", "AV1"),
-        choice("quality", "Quality (like CRF)", "60 balanced", "45 small", "75 high", "90 very high"),
+        choice("quality", "Quality", "60 balanced", "45 small", "75 high", "90 very high"),
         words("bitrate", "Or a fixed bit rate in Mb/s", optional = true),
         choice("height", "Largest height", "Keep", "1080p", "720p", "480p"),
         toggle("bars", "Remove black bars automatically"),

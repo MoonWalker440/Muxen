@@ -356,7 +356,11 @@ void main() {
 """
 
 private const val FRAGMENT = """
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 varying vec2 at;
 uniform sampler2D planeY;
 uniform sampler2D planeU;
