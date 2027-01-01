@@ -270,3 +270,23 @@ fun parseHeaders(text: String): Map<String, String> = text.lines().mapNotNull { 
     val value = line.substring(at + 1).trim()
     if (at > 0 && name.matches(Regex("[A-Za-z0-9-]+")) && value.isNotEmpty()) name to value else null
 }.toMap()
+
+// ---- encoder zones and Telegram captions ----
+
+class Zone(val fromMs: Long, val toMs: Long, val percent: Int)
+
+/** "00:10:00-00:11:30=150", several separated by lines or semicolons. Null when something is wrong. */
+fun parseZones(text: String): List<Zone>? = text.split('\n', ';').map { it.trim() }.filter { it.isNotEmpty() }.map { part ->
+    val times = part.substringBefore('=').split('-')
+    val percent = part.substringAfter('=', "").trim().removeSuffix("%").toIntOrNull()
+    val from = parseClock(times[0].trim())
+    val to = times.getOrNull(1)?.let { parseClock(it.trim()) }
+    if (times.size != 2 || from == null || to == null || to <= from || percent == null || percent !in 10..400) return null
+    Zone(from, to, percent)
+}
+
+fun zonePercent(zones: List<Zone>, ms: Long) = zones.firstOrNull { ms >= it.fromMs && ms < it.toMs }?.percent ?: 100
+
+fun caption(template: String, name: String, part: Int, parts: Int, size: String, crc: String) = template
+    .replace("{name}", name).replace("{part}", if (parts > 1) "$part/$parts" else "").replace("{size}", size)
+    .replace("{crc32}", crc).trim().take(1024)

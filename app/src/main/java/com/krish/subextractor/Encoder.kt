@@ -26,6 +26,8 @@ import com.krish.subextractor.core.leadInUs
 import com.krish.subextractor.core.showFromUs
 import com.krish.subextractor.core.upscaleSize
 import com.krish.subextractor.core.videoBitrate
+import com.krish.subextractor.core.Zone
+import com.krish.subextractor.core.zonePercent
 import java.io.File
 import java.io.FileInputStream
 import java.nio.ByteBuffer
@@ -62,6 +64,8 @@ class EncodeSettings(
     val upscale: Boolean = false,
     /** 0 to 1, or null to sharpen only an enlarged picture. */
     val sharpen: Float? = 0f,
+    /** Stretches that get more or less than the usual bit rate. */
+    val zones: List<Zone> = emptyList(),
 )
 
 private const val VERTEX = """
@@ -472,6 +476,7 @@ fun encodeFiltered(
             }
         }
 
+        var percent = 100
         var inputDone = false
         var startUs = Long.MIN_VALUE
         var shown = 0L
@@ -515,6 +520,13 @@ fun encodeFiltered(
                 frames.updateTexImage()
                 frames.getTransformMatrix(transform)
                 for (at in slots) {
+                    val now = zonePercent(settings.zones, at / 1000)
+                    if (now != percent) {
+                        percent = now
+                        enc.setParameters(android.os.Bundle().apply {
+                            putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, video.bitrateRange.clamp((targetRate.toLong() * now / 100).toInt()))
+                        })
+                    }
                     GLES20.glViewport(0, 0, outWidth, outHeight)
                     GLES20.glDisable(GLES20.GL_BLEND)
                     GLES20.glUseProgram(picture)
@@ -552,6 +564,8 @@ fun encodeFiltered(
                 if (System.currentTimeMillis() - shown > 1000) {
                     shown = System.currentTimeMillis()
                     if (duration > 0) progress((slots.last().toFloat() / duration).coerceIn(0f, 1f))
+                    // The job may have been paused in there.
+                    idleSince = System.currentTimeMillis()
                 }
             }
             if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0 || time >= settings.toUs) break

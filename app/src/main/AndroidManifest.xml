@@ -66,6 +66,11 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <!-- Termux, Tasker and the like can hand over a link with an extra named "url". -->
+            <intent-filter>
+                <action android:name="com.krish.muxen.QUEUE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
 
         <service

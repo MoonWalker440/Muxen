@@ -13,6 +13,8 @@ class MkvApp : Application() {
         super.onCreate()
         CrashLogger.install(this)
         ToolEngine.initialize(this)
+        // Working copies left behind by a job that was killed.
+        java.io.File(filesDir, "tools").deleteRecursively()
         JobManager.initialize(this)
     }
 }

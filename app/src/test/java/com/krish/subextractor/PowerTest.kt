@@ -85,6 +85,16 @@ class PowerTest {
     }
 
     @Test
+    fun readsZonesAndCaptions() {
+        val zones = parseZones("00:00:10-00:00:20=150; 00:01:00-00:02:00=50%")!!
+        assertEquals(150, zonePercent(zones, 15_000))
+        assertEquals(50, zonePercent(zones, 90_000))
+        assertEquals(100, zonePercent(zones, 30_000))
+        assertEquals(null, parseZones("20-10=150"))
+        assertEquals("Ep 2/3", caption("Ep {part}", "n", 2, 3, "", ""))
+    }
+
+    @Test
     fun readsFeeds() {
         val rss = """<rss><channel><link>https://site</link><item><link>https://site/page</link>
             <enclosure url="https://site/a.mkv?x=1&amp;y=2"/></item></channel></rss>"""

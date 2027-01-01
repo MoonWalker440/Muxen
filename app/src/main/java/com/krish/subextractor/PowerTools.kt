@@ -391,7 +391,111 @@ private fun ToolRun.streamRemux(): String {
     throw IOException(last?.message ?: "No link worked.")
 }
 
+/** Sends [source] whole when it fits, otherwise in parts: playable pieces for video. */
+internal fun ToolRun.sendToTelegram(
+    source: File, token: String, chat: String, server: String, template: String, sent: (Long) -> Unit,
+): String {
+    val limit = telegramLimit(server)
+    val video = source.extension.lowercase() in listOf("mkv", "mp4", "webm", "m4v", "mov", "avi", "ts")
+    val parts: List<File> = if (source.length() <= limit) listOf(source) else {
+        if (source.length() + (100L shl 20) > work.usableSpace) throw IOException("Not enough free storage to split the file.")
+        status("Splitting")
+        val folder = File(work, "parts").apply { mkdirs() }
+        if (video) {
+            // Cuts fall on keyframes, so some room is left under the limit.
+            mkvmerge("-o", File(folder, source.nameWithoutExtension + ".mkv").absolutePath, "--split", "size:${limit * 9 / 10}", source.absolutePath)
+        } else {
+            source.inputStream().use { input ->
+                val buffer = ByteArray(1 shl 18)
+                var number = 0
+                var room = 0L
+                var out: java.io.OutputStream? = null
+                try {
+                    while (true) {
+                        val n = input.read(buffer, 0, if (room > 0) minOf(buffer.size.toLong(), room).toInt() else buffer.size)
+                        if (n < 0) break
+                        if (room <= 0) {
+                            out?.close()
+                            out = File(folder, "${source.name}.%03d".format(++number)).outputStream()
+                            room = limit
+                        }
+                        out!!.write(buffer, 0, n)
+                        room -= n
+                    }
+                } finally {
+                    out?.close()
+                }
+            }
+        }
+        folder.listFiles().orEmpty().sortedBy { it.name }
+    }
+    parts.forEachIndexed { i, part ->
+        if (cancelled()) return "Stopped after $i of ${parts.size} parts."
+        val crc = if (!template.contains("{crc32}")) "" else CRC32().let { sum ->
+            part.inputStream().use { input ->
+                val buffer = ByteArray(1 shl 18)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    sum.update(buffer, 0, n)
+                }
+            }
+            "%08X".format(sum.value)
+        }
+        status("Sending part ${i + 1} of ${parts.size}")
+        uploadTelegram(
+            part, part.name, token, chat, cancelled, sent, server,
+            caption(template, source.nameWithoutExtension, i + 1, parts.size, formatBytes(part.length()), crc),
+        )
+    }
+    return "Sent ${parts.size} ${if (parts.size == 1) "file" else "parts"} to $chat."
+}
+
+private fun ToolRun.guardSettings(): String {
+    val limit = text("limit").substringBefore(' ').toIntOrNull() ?: 0
+    context.getSharedPreferences("settings", 0).edit()
+        .putInt("heatLimit", limit).putBoolean("chargingOnly", on("charging")).apply()
+    return "Saved. " + (if (limit == 0) "No heat limit" else "Tools pause at $limit °C") +
+        if (on("charging")) " and run only while charging." else "."
+}
+
+private fun ToolRun.estimate(): String {
+    val uris = uris("files")
+    if (uris.isEmpty()) throw IOException("Choose files first.")
+    val mime = if (text("codec") == "H.264") MediaFormat.MIMETYPE_VIDEO_AVC else MediaFormat.MIMETYPE_VIDEO_HEVC
+    val height = text("height").removeSuffix("p").toIntOrNull() ?: 4320
+    val lengths = uris.map { uri ->
+        val copy = copy(uri)
+        (identify(copy).durationMs ?: 0L).also { copy.delete() } to copy.name
+    }
+    val source = copy(uris.first())
+    val clip = testClip(source).first
+    val clipMs = identify(clip).durationMs ?: 30_000L
+    val picture = File(work, "estimate.mp4")
+    val settings = EncodeSettings(mime, text("quality").substringBefore(' ').toIntOrNull() ?: 60, 0, height, IntArray(4), false, 0, null, 0, 1f)
+    val started = System.currentTimeMillis()
+    encodeFiltered(clip, picture, settings, cancelled) { status("Trying the first ${clipMs / 1000} seconds", it) }
+    if (cancelled()) return ""
+    val took = System.currentTimeMillis() - started
+    val total = lengths.sumOf { it.first }
+    // The picture as measured, plus about 192 kb/s of sound.
+    val bytes = picture.length() * total / clipMs + total / 1000 * 24_000
+    val minutes = took * total / clipMs / 60_000
+    return "${uris.size} files, ${chapterTime(total)} of video\nAbout ${formatBytes(bytes)} when done\n" +
+        "About ${if (minutes < 60) "$minutes min" else "${minutes / 60} h ${minutes % 60} min"} of encoding\n" +
+        "Based on one sample from the first file, so treat it as a rough guide."
+}
+
 val POWER_TOOLS: List<Tool> = listOf(
+    Tool("estimate", "Video and audio", "Size and time estimate", "Before a long encode", "Estimate", listOf(
+        several("Videos"), Field("codec", "Codec", Kind.CHOICE, listOf("HEVC", "H.264"), "HEVC"),
+        Field("quality", "Quality", Kind.CHOICE, listOf("60 balanced", "45 small", "75 high", "90 very high"), "60 balanced"),
+        Field("height", "Resolution", Kind.CHOICE, listOf("Keep", "1080p", "720p", "480p"), "Keep"),
+    )) { estimate() },
+    Tool("guard", "Files and sharing", "Heat and battery guard", "Pause tools when hot or unplugged", "Save", listOf(
+        Field("limit", "Pause when the battery reaches", Kind.CHOICE, listOf("Off", "40 °C", "42 °C", "45 °C"), "42 °C"),
+        onOff("charging", "Only run while charging"),
+    )) { guardSettings() },
     Tool("streamremux", "Muxing", "Remux from a link", "Drop or add tracks without downloading the source first", "Remux", listOf(
         typed("links", "Direct link (more lines are mirrors)", lines = 2),
         typed("audio", "Audio languages to keep (all, none, jpn, eng)", "all"),

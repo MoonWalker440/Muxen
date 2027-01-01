@@ -429,11 +429,29 @@ fun uploadPixeldrain(file: File, name: String, key: String, cancelled: () -> Boo
     return "https://pixeldrain.com/u/$id"
 }
 
-/** Telegram bots can send files up to 50 MB. */
-fun uploadTelegram(file: File, name: String, token: String, chat: String, cancelled: () -> Boolean, progress: (Long) -> Unit) {
-    if (file.length() > 50L * 1000 * 1000) throw IOException("Telegram bots can only send files up to 50 MB.")
-    val reply = multipart(
-        "https://api.telegram.org/bot$token/sendDocument", "document", file, name, mapOf("chat_id" to chat), cancelled, progress,
-    )
-    if (reply["ok"] != true) throw IOException("Telegram refused the file: ${reply["description"]}")
+/** The official service takes 50 MB from a bot; a local Bot API server takes 2000 MB. */
+fun telegramLimit(server: String) = if (server.isBlank()) 50L * 1000 * 1000 else 2000L * 1000 * 1000
+
+private val RETRY_AFTER = Regex("retry after (\\d+)")
+
+fun uploadTelegram(
+    file: File, name: String, token: String, chat: String, cancelled: () -> Boolean, progress: (Long) -> Unit,
+    server: String = "", text: String = "",
+) {
+    if (file.length() > telegramLimit(server)) throw IOException("$name is too large for this Telegram server.")
+    val base = server.trim().trimEnd('/').ifEmpty { "https://api.telegram.org" }
+    val extra = if (text.isEmpty()) mapOf("chat_id" to chat) else mapOf("chat_id" to chat, "caption" to text)
+    var tries = 0
+    while (true) {
+        try {
+            val reply = multipart("$base/bot$token/sendDocument", "document", file, name, extra, cancelled, progress)
+            if (reply["ok"] != true) throw IOException("Telegram refused the file: ${reply["description"]}")
+            return
+        } catch (e: IOException) {
+            // When too much is sent at once, Telegram says how long to wait.
+            val seconds = RETRY_AFTER.find(e.message.orEmpty())?.groupValues?.get(1)?.toLongOrNull()
+            if (seconds == null || seconds > 600 || ++tries > 3 || cancelled()) throw e
+            Thread.sleep((seconds + 1) * 1000)
+        }
+    }
 }

@@ -52,6 +52,16 @@ class MainActivity : ComponentActivity() {
             Shortcuts.open(intent)
             return
         }
+        if (intent.action == "com.krish.muxen.QUEUE") {
+            // Other apps may hand over a link; the user still chooses what to do with it.
+            val url = intent.getStringExtra("url").orEmpty()
+            if (url.startsWith("http")) {
+                Links.back()
+                Links.setUrl(url)
+                Links.show()
+            }
+            return
+        }
         val uri: Uri? = when (intent.action) {
             Intent.ACTION_VIEW -> intent.data
             Intent.ACTION_SEND -> {

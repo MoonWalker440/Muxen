@@ -68,7 +68,10 @@ class ToolRun(
         image = kept.absolutePath
     }
 
-    fun status(text: String, fraction: Float? = null) = report(fraction, text)
+    fun status(text: String, fraction: Float? = null) {
+        report(fraction, text)
+        Guard.wait(context, cancelled) { report(fraction, it) }
+    }
 
     fun text(key: String) = values[key].orEmpty().trim()
 

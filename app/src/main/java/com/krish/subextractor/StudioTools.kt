@@ -323,7 +323,22 @@ private fun ToolRun.snap(): String {
 private fun ToolRun.encode(): String {
     var source = file("video")
     val fullName = source.base()
-    val mime = when (text("codec")) {
+    // A device profile settles the codec, size, sound and container in one go.
+    val profile = text("profile").substringBefore(' ')
+    val codecName = when (profile) {
+        "Discord", "TV" -> "H.264"
+        "Android", "Apple", "Archive" -> "HEVC"
+        else -> text("codec")
+    }
+    val heightLimit = when (profile) {
+        "Discord" -> 720
+        "Android", "Apple", "TV" -> 1080
+        "Archive" -> null
+        else -> text("height").substringBefore('p').toIntOrNull()
+    }
+    val mp4 = profile in listOf("Discord", "Apple", "TV")
+    val zones = parseZones(text("zones")) ?: throw IOException("Write zones like 00:10:00-00:11:30=150, with 10 to 400 percent.")
+    val mime = when (codecName) {
         "HEVC" -> MediaFormat.MIMETYPE_VIDEO_HEVC
         "AV1" -> MediaFormat.MIMETYPE_VIDEO_AV1
         else -> MediaFormat.MIMETYPE_VIDEO_AVC
@@ -349,9 +364,9 @@ private fun ToolRun.encode(): String {
     }
     val settings = EncodeSettings(
         mime,
-        text("quality").substringBefore(' ').toIntOrNull() ?: 60,
+        if (profile == "Archive") 90 else text("quality").substringBefore(' ').toIntOrNull() ?: 60,
         ((text("bitrate").toDoubleOrNull() ?: 0.0) * 1_000_000).toInt(),
-        text("height").substringBefore('p').toIntOrNull() ?: 4320,
+        heightLimit ?: 4320,
         crop,
         on("deinterlace"),
         listOf("Off", "Light", "Strong").indexOf(text("denoise")).coerceAtLeast(0),
@@ -360,7 +375,8 @@ private fun ToolRun.encode(): String {
         0.85f,
         fps = frameRate(text("fps")),
         // Only the named sizes enlarge; "Keep" never changes the size.
-        upscale = text("height") != "Keep",
+        upscale = text("height") != "Keep" && (profile.isEmpty() || profile == "Custom"),
+        zones = zones,
         sharpen = when (text("sharpen")) {
             "Off" -> 0f
             "Light" -> 0.4f
@@ -368,7 +384,11 @@ private fun ToolRun.encode(): String {
             else -> null
         },
     )
-    val sound = if (on("audioOn")) audioSettings("audioCodec", "audioBitrate") else null
+    val sound = when {
+        profile in listOf("Discord", "Android", "Apple", "TV") -> AudioSettings("AAC", 2, 192_000, null, 0.7f, 0.7f)
+        on("audioOn") -> audioSettings("audioCodec", "audioBitrate")
+        else -> null
+    }
     if (sound?.codec == "Opus") {
         // Found out now rather than after a long encode.
         val wide = identify(source).tracks.any { it.type == "audio" && (it.properties["audio_channels"]?.toIntOrNull() ?: 2) > 2 }
@@ -377,7 +397,7 @@ private fun ToolRun.encode(): String {
     val picture = File(work, "video.mp4")
     val start = encodeFiltered(source, picture, settings, cancelled) { status("Encoding", it) }
     if (cancelled()) return ""
-    val out = out("$fullName ${text("codec")}${if (test) " test" else ""}.mkv")
+    val out = out("$fullName $codecName${if (test) " test" else ""}.mkv")
     val newSound = try {
         sound?.let { convertSound(source, it, start.second) }
     } finally {
@@ -385,7 +405,17 @@ private fun ToolRun.encode(): String {
     }
     if (cancelled()) return ""
     rejoin(picture, source, start, newSound, out)
-    return "${formatBytes(source.length())} → ${formatBytes(out.length())}\n" + saved(out) + note
+    var result = out
+    if (mp4) {
+        result = File(out.parentFile, out.nameWithoutExtension + ".mp4")
+        status("Writing MP4")
+        val tag = if (codecName == "HEVC") listOf("-tag:v", "hvc1") else emptyList()
+        ToolEngine.export(
+            out.absolutePath, listOf("-map", "0:V", "-map", "0:a?", "-c", "copy") + tag + listOf("-movflags", "+faststart"), result.absolutePath,
+        )?.let { throw IOException("Could not write the MP4: $it") }
+        note += "\nMP4 holds no subtitles here. Use the Archive profile or Custom to keep them."
+    }
+    return "${formatBytes(source.length())} → ${formatBytes(result.length())}\n" + saved(result) + note
 }
 
 private fun ToolRun.audioSettings(codecKey: String, bitrateKey: String) = AudioSettings(
@@ -661,7 +691,9 @@ val STUDIO_TOOLS: List<Tool> = listOf(
     )) { snap() },
 
     Tool("encode", VIDEO, "Video encoder", "H.264, HEVC or AV1, crop, clean-up, logo", "Encode", listOf(
-        pick("Video"), choice("codec", "Codec", "HEVC", "H.264", "AV1"),
+        pick("Video"),
+        choice("profile", "Made for", "Custom", "Discord and web", "Android phones", "Apple devices", "TV and Chromecast", "Archive (MKV)"),
+        choice("codec", "Codec", "HEVC", "H.264", "AV1"),
         choice("quality", "Quality", "60 balanced", "45 small", "75 high", "90 very high"),
         words("bitrate", "Or a fixed bit rate in Mb/s", optional = true),
         choice("height", "Resolution", "Keep", "2160p (4K)", "1440p", "1080p", "720p", "480p"),
@@ -675,6 +707,7 @@ val STUDIO_TOOLS: List<Tool> = listOf(
             "fps", "Frame rate", "Same as source", "23.976 film, anime", "24 cinema", "25 PAL TV", "29.97 NTSC TV",
             "30 web video", "50 PAL sport", "59.94 NTSC sport", "60 games, phones", "120 high refresh",
         ),
+        words("zones", "Quality zones: 00:10:00-00:11:30=150 (percent)", optional = true),
         toggle("test", "Test on 30 seconds first"),
         toggle("audioOn", "Audio studio: change the audio too"),
         choice("audioCodec", "Audio codec", "AAC", "FLAC", "Opus").onlyIf("audioOn"),

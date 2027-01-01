@@ -550,8 +550,9 @@ private fun ToolRun.upload(): String {
             val chat = text("chat")
             if (token.isEmpty() || chat.isEmpty()) throw IOException("Enter your bot token and the chat or channel id.")
             prefs.edit().putString("botToken", token).apply()
-            uploadTelegram(source, source.name, token, chat, cancelled, ::sent)
-            "Sent to $chat."
+            val server = text("server")
+            if (server.isNotEmpty() && !server.startsWith("http")) throw IOException("The server address must start with http:// or https://.")
+            sendToTelegram(source, token, chat, server, text("caption"), ::sent)
         }
     }
 }
@@ -701,6 +702,8 @@ private val BASE_TOOLS: List<Tool> = listOf(
         Field("file", "File", Kind.FILE), choice("host", "Send to", "GoFile", "Pixeldrain", "Telegram"),
         Field("key", "Pixeldrain key or bot token (remembered)", Kind.TEXT, optional = true),
         Field("chat", "Telegram chat or @channel", Kind.TEXT, optional = true),
+        Field("server", "Telegram: your local Bot API server (for files up to 2 GB)", Kind.TEXT, optional = true),
+        Field("caption", "Telegram caption: {name} {part} {size} {crc32}", Kind.TEXT, default = "{name} {part}", optional = true),
     )) { upload() },
     Tool("mediainfo", FILES, "MediaInfo report", "Copy or share the full details", "Read", listOf(
         video("File"),
