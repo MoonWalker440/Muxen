@@ -48,15 +48,15 @@ jobs:
           get rec_cjk PP-OCRv6_small_rec_onnx inference.yml
           get rec_ko korean_PP-OCRv5_mobile_rec_onnx inference.onnx
           get rec_ko korean_PP-OCRv5_mobile_rec_onnx inference.yml
+          # Speech noise removal, checked against a known hash.
+          curl -fL --retry 3 -o /tmp/dfn3.tar.gz https://github.com/Rikorose/DeepFilterNet/raw/v0.5.6/models/DeepFilterNet3_onnx.tar.gz
+          echo "c94d91f70911001c946e0fabb4aa9adc37045f45a03b56008cb0c8244cb63616  /tmp/dfn3.tar.gz" | sha256sum -c
+          mkdir -p "$PROJECT/app/src/main/assets/models/dfn3"
+          tar -xzf /tmp/dfn3.tar.gz -C "$PROJECT/app/src/main/assets/models/dfn3" --strip-components=2
       - name: Test and build
-        run: gradle -p "$PROJECT" testDebugUnitTest assembleDebug assembleRelease --stacktrace
+        run: gradle -p "$PROJECT" testDebugUnitTest assembleRelease --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: Muxen-apk
           path: ${{ env.PROJECT }}/app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Muxen-debug-apk
-          path: ${{ env.PROJECT }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

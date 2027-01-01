@@ -26,8 +26,8 @@ android {
         applicationId = "com.krish.subextractor"
         minSdk = 28
         targetSdk = 36
-        versionCode = 26
-        versionName = "2.6"
+        versionCode = 27
+        versionName = "2.7"
 
         ndk {
             abiFilters += "arm64-v8a"
@@ -45,8 +45,8 @@ android {
         }
     }
 
-    // "release" is the one to install: R8 removes unused code and it is not debuggable, which makes
-    // Compose much smoother. "debug" is for finding problems. Both use the same key.
+    // Only "release" is published: R8 removes unused code and it is not debuggable, which makes
+    // Compose much smoother. It is signed with the same key as before.
     buildTypes {
         getByName("release") {
             isMinifyEnabled = true

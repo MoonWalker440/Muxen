@@ -37,6 +37,8 @@ private val CREDITS = listOf(
     "VideOCR and PaddleOCR" to "subtitle extraction approach and models",
     "subtitle-translator" to "by rockbenben: context-aware translation design",
     "ONNX Runtime" to "runs the models on the phone",
+    "DeepFilterNet3" to "by Hendrik Schröter: speech noise removal (MIT / Apache-2.0)",
+    "nextgenUp" to "by Ripon Chandra Malo: upscaling and noise removal approach (MIT)",
 )
 
 /** Big logo behind a plain list of details and credits. */

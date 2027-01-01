@@ -351,7 +351,7 @@ private fun ToolRun.encode(): String {
         mime,
         text("quality").substringBefore(' ').toIntOrNull() ?: 60,
         ((text("bitrate").toDoubleOrNull() ?: 0.0) * 1_000_000).toInt(),
-        text("height").removeSuffix("p").toIntOrNull() ?: 4320,
+        text("height").substringBefore('p').toIntOrNull() ?: 4320,
         crop,
         on("deinterlace"),
         listOf("Off", "Light", "Strong").indexOf(text("denoise")).coerceAtLeast(0),
@@ -359,6 +359,14 @@ private fun ToolRun.encode(): String {
         listOf("Top left", "Top right", "Bottom left", "Bottom right").indexOf(text("corner")).coerceAtLeast(0),
         0.85f,
         fps = frameRate(text("fps")),
+        // Only the named sizes enlarge; "Keep" never changes the size.
+        upscale = text("height") != "Keep",
+        sharpen = when (text("sharpen")) {
+            "Off" -> 0f
+            "Light" -> 0.4f
+            "Strong" -> 0.9f
+            else -> null
+        },
     )
     val sound = if (on("audioOn")) audioSettings("audioCodec", "audioBitrate") else null
     if (sound?.codec == "Opus") {
@@ -370,7 +378,11 @@ private fun ToolRun.encode(): String {
     val start = encodeFiltered(source, picture, settings, cancelled) { status("Encoding", it) }
     if (cancelled()) return ""
     val out = out("$fullName ${text("codec")}${if (test) " test" else ""}.mkv")
-    val newSound = sound?.let { convertSound(source, it, start.second) }
+    val newSound = try {
+        sound?.let { convertSound(source, it, start.second) }
+    } finally {
+        (sound?.denoiser as? Denoiser)?.close()
+    }
     if (cancelled()) return ""
     rejoin(picture, source, start, newSound, out)
     return "${formatBytes(source.length())} → ${formatBytes(out.length())}\n" + saved(out) + note
@@ -388,6 +400,7 @@ private fun ToolRun.audioSettings(codecKey: String, bitrateKey: String) = AudioS
     text("loudness").substringBefore(' ').toDoubleOrNull(),
     (text("centre").toFloatOrNull() ?: 0.7f).coerceIn(0f, 2f),
     (text("rear").toFloatOrNull() ?: 0.7f).coerceIn(0f, 2f),
+    if (on("noise") && (codecKey == "codec" || on("audioOn"))) Denoiser(context) else null,
 )
 
 private fun audioExtension(codec: String) = when (codec) {
@@ -432,7 +445,11 @@ private fun ToolRun.audio(): String {
     val codec = text("codec")
     val out = out("${source.base()}.${audioExtension(codec)}")
     val settings = audioSettings("codec", "bitrate")
-    val done = studioAudio(source, out, settings, cancelled) { part, text -> status(text, part) }
+    val done = try {
+        studioAudio(source, out, settings, cancelled) { part, text -> status(text, part) }
+    } finally {
+        (settings.denoiser as? Denoiser)?.close()
+    }
     if (cancelled()) return ""
     var result = "$done ${formatBytes(out.length())}\n" + saved(out)
     if (on("mux")) {
@@ -647,7 +664,8 @@ val STUDIO_TOOLS: List<Tool> = listOf(
         pick("Video"), choice("codec", "Codec", "HEVC", "H.264", "AV1"),
         choice("quality", "Quality", "60 balanced", "45 small", "75 high", "90 very high"),
         words("bitrate", "Or a fixed bit rate in Mb/s", optional = true),
-        choice("height", "Largest height", "Keep", "1080p", "720p", "480p"),
+        choice("height", "Resolution", "Keep", "2160p (4K)", "1440p", "1080p", "720p", "480p"),
+        choice("sharpen", "Sharpen", "Auto (when enlarging)", "Off", "Light", "Strong"),
         toggle("bars", "Remove black bars automatically"),
         words("crop", "Or crop: left,top,right,bottom", optional = true),
         toggle("deinterlace", "Deinterlace"), choice("denoise", "Noise reduction", "Off", "Light", "Strong"),
@@ -663,6 +681,7 @@ val STUDIO_TOOLS: List<Tool> = listOf(
         choice("channels", "Channels", "Keep", "Stereo", "5.1", "Mono").onlyIf("audioOn"),
         choice("audioBitrate", "Audio bitrate (not for FLAC)", "192 kb/s", "128 kb/s", "256 kb/s", "384 kb/s", "640 kb/s").onlyIf("audioOn"),
         choice("loudness", "Loudness", "Off", "-14 LUFS online", "-16 LUFS mobile", "-23 LUFS TV").onlyIf("audioOn"),
+        toggle("noise", "Remove background noise (speech)").onlyIf("audioOn"),
         words("centre", "Stereo downmix: voice level", "0.7").onlyIf("audioOn"),
         words("rear", "Stereo downmix: rear level", "0.7").onlyIf("audioOn"),
     )) { encode() },
@@ -672,6 +691,7 @@ val STUDIO_TOOLS: List<Tool> = listOf(
         choice("bitrate", "Bitrate (not for FLAC)", "192 kb/s", "128 kb/s", "256 kb/s", "384 kb/s", "640 kb/s"),
         choice("loudness", "Loudness", "Off", "-14 LUFS online", "-16 LUFS mobile", "-23 LUFS TV"),
         words("centre", "Stereo downmix: voice level", "0.7"), words("rear", "Stereo downmix: rear level", "0.7"),
+        toggle("noise", "Remove background noise (speech; music gets cut too)"),
         toggle("mux", "Also put it into the video"),
     )) { audio() },
 

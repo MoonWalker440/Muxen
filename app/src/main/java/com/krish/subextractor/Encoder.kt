@@ -24,6 +24,7 @@ import com.krish.subextractor.core.DECODER_SHIFT_US
 import com.krish.subextractor.core.FrameClock
 import com.krish.subextractor.core.leadInUs
 import com.krish.subextractor.core.showFromUs
+import com.krish.subextractor.core.upscaleSize
 import com.krish.subextractor.core.videoBitrate
 import java.io.File
 import java.io.FileInputStream
@@ -57,6 +58,10 @@ class EncodeSettings(
     val delogo: IntArray? = null,
     /** Frames per second as a fraction, or null to keep the source's. */
     val fps: Pair<Int, Int>? = null,
+    /** A smaller picture is enlarged to [maxHeight] (as a 16:9 box). */
+    val upscale: Boolean = false,
+    /** 0 to 1, or null to sharpen only an enlarged picture. */
+    val sharpen: Float? = 0f,
 )
 
 private const val VERTEX = """
@@ -89,8 +94,39 @@ varying vec2 place;
 uniform vec4 box;
 uniform vec2 across;
 uniform vec2 along;
+uniform vec2 size;
+uniform float cubic;
+uniform float sharpen;
+
+// Catmull-Rom over 4x4 source pixels, folded into 9 fetches by using the linear filter.
+vec3 enlarged() {
+    vec2 spot = place * size;
+    vec2 base = floor(spot - 0.5) + 0.5;
+    vec2 f = spot - base;
+    vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+    vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+    vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+    vec2 w3 = f * f * (-0.5 + 0.5 * f);
+    vec2 w12 = w1 + w2;
+    // Offsets in source pixels from the point being drawn.
+    vec2 near = base - 1.0 - spot;
+    vec2 mid = base + w2 / w12 - spot;
+    vec2 far = base + 2.0 - spot;
+    vec3 sum = vec3(0.0);
+    sum += texture2D(picture, at + near.x * right + near.y * up).rgb * w0.x * w0.y;
+    sum += texture2D(picture, at + mid.x * right + near.y * up).rgb * w12.x * w0.y;
+    sum += texture2D(picture, at + far.x * right + near.y * up).rgb * w3.x * w0.y;
+    sum += texture2D(picture, at + near.x * right + mid.y * up).rgb * w0.x * w12.y;
+    sum += texture2D(picture, at + mid.x * right + mid.y * up).rgb * w12.x * w12.y;
+    sum += texture2D(picture, at + far.x * right + mid.y * up).rgb * w3.x * w12.y;
+    sum += texture2D(picture, at + near.x * right + far.y * up).rgb * w0.x * w3.y;
+    sum += texture2D(picture, at + mid.x * right + far.y * up).rgb * w12.x * w3.y;
+    sum += texture2D(picture, at + far.x * right + far.y * up).rgb * w3.x * w3.y;
+    return clamp(sum, 0.0, 1.0);
+}
+
 void main() {
-    vec3 c = texture2D(picture, at).rgb;
+    vec3 c = cubic > 0.5 ? enlarged() : texture2D(picture, at).rgb;
     if (place.x > box.x && place.x < box.z && place.y > box.y && place.y < box.w) {
         // Blend the pixels just outside the four edges, nearest counting most.
         vec4 far = vec4(place.x - box.x, box.z - place.x, place.y - box.y, box.w - place.y) + 0.001;
@@ -116,6 +152,18 @@ void main() {
             }
         }
         c = sum / total;
+    }
+    if (sharpen > 0.0) {
+        // Contrast-adaptive: strong edges get less, so they do not ring.
+        vec3 n = texture2D(picture, at + up).rgb;
+        vec3 s = texture2D(picture, at - up).rgb;
+        vec3 e = texture2D(picture, at + right).rgb;
+        vec3 w = texture2D(picture, at - right).rgb;
+        vec3 low = min(c, min(min(n, s), min(e, w)));
+        vec3 high = max(c, max(max(n, s), max(e, w)));
+        vec3 room = sqrt(clamp(min(low, 1.0 - high) / max(high, vec3(0.001)), 0.0, 1.0));
+        vec3 weight = -room * mix(0.125, 0.2, sharpen);
+        c = clamp((c + (n + s + e + w) * weight) / (1.0 + 4.0 * weight), 0.0, 1.0);
     }
     gl_FragColor = vec4(c, 1.0);
 }
@@ -251,6 +299,15 @@ fun encodeFiltered(
         check(keptWidth >= 64 && keptHeight >= 64) { "The crop leaves too little picture" }
         var outHeight = minOf(keptHeight, settings.maxHeight) and 1.inv()
         var outWidth = (keptWidth.toLong() * outHeight / keptHeight).toInt() and 1.inv()
+        if (settings.upscale && settings.maxHeight < 4320) {
+            val (boxed, tall) = upscaleSize(keptWidth, keptHeight, settings.maxHeight)
+            if (tall > keptHeight) {
+                outWidth = boxed
+                outHeight = tall
+            }
+        }
+        val enlarging = outHeight > keptHeight
+        val sharpen = settings.sharpen ?: if (enlarging) 0.5f else 0f
         val duration = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
         val sourceFps = number(MediaFormat.KEY_FRAME_RATE, 30).coerceIn(1, 240)
         val rate = settings.fps?.let { (num, den) -> Math.round(num.toFloat() / den) } ?: sourceFps.coerceAtMost(120)
@@ -268,12 +325,16 @@ fun encodeFiltered(
         // Sizes the encoder cannot take come out broken, so both are rounded to what it asks for.
         outWidth -= outWidth % maxOf(2, video.widthAlignment)
         outHeight -= outHeight % maxOf(2, video.heightAlignment)
+        check(!enlarging || video.isSizeSupported(outWidth, outHeight)) {
+            "This phone cannot encode ${outWidth}x$outHeight in this codec. Try HEVC or a smaller resolution."
+        }
         val sourceRate = pictureRate(source, duration).takeIf { it > 0 }
             // The whole file also holds sound, so only part of it is counted.
             ?: if (duration > 0) source.length() * 8 * 1_000_000 / duration * 8 / 10 else 0L
         val targetRate = if (settings.bitrate > 0) settings.bitrate else videoBitrate(
             outWidth, outHeight, minOf(rate, sourceFps), settings.quality, settings.mime != MediaFormat.MIMETYPE_VIDEO_AVC,
-            sourceRate, outWidth.toDouble() * outHeight / (width.toDouble() * height),
+            // Enlarged pictures have more pixels but no more detail, so the rate grows slower.
+            sourceRate, (outWidth.toDouble() * outHeight / (width.toDouble() * height)).let { if (it > 1) kotlin.math.sqrt(it) else it },
         )
         fun output(profile: Boolean) = MediaFormat.createVideoFormat(settings.mime, outWidth, outHeight).apply {
             if (profile) hurry()
@@ -471,6 +532,9 @@ fun encodeFiltered(
                     )
                     GLES20.glUniform2f(GLES20.glGetUniformLocation(picture, "across"), transform[0], transform[1])
                     GLES20.glUniform2f(GLES20.glGetUniformLocation(picture, "along"), transform[4], transform[5])
+                    GLES20.glUniform2f(GLES20.glGetUniformLocation(picture, "size"), width.toFloat(), height.toFloat())
+                    GLES20.glUniform1f(GLES20.glGetUniformLocation(picture, "cubic"), if (enlarging) 1f else 0f)
+                    GLES20.glUniform1f(GLES20.glGetUniformLocation(picture, "sharpen"), sharpen)
                     quad(picture, screen, kept, transform)
                     if (corner != null) {
                         GLES20.glEnable(GLES20.GL_BLEND)

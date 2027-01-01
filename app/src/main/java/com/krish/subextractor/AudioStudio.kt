@@ -9,6 +9,8 @@ import android.media.MediaMuxer
 import android.os.Build
 import com.krish.subextractor.core.FlacWriter
 import com.krish.subextractor.core.LoudnessMeter
+import com.krish.subextractor.core.NOISE_RATE
+import com.krish.subextractor.core.NoiseFilter
 import com.krish.subextractor.core.loudnessGain
 import com.krish.subextractor.core.mixChannels
 import java.io.File
@@ -24,6 +26,8 @@ class AudioSettings(
     val target: Double?,
     val centre: Float,
     val rear: Float,
+    /** Present when background noise is to be removed from speech. */
+    val denoiser: com.krish.subextractor.core.NoiseNet? = null,
 )
 
 /** Changes the sample rate of interleaved sound, keeping the position between blocks. */
@@ -179,11 +183,23 @@ fun studioAudio(source: File, output: File, settings: AudioSettings, cancelled: 
     var stream: java.io.OutputStream? = null
     var resampler: Rate? = null
     var outChannels = 0
+    var filter: NoiseFilter? = null
+    fun put(sound: ShortArray) {
+        // With noise removal, loudness is applied to the cleaned sound.
+        if (filter != null && gain != 1.0) {
+            for (i in sound.indices) sound[i] = (sound[i] * gain).toInt().coerceIn(-32768, 32767).toShort()
+        }
+        flac?.write(sound)
+        packed?.write(sound, false)
+    }
     try {
         decodeAudio(source, cancelled) { pcm, channels, rate, part ->
             if (resampler == null) {
                 outChannels = wanted(channels)
+                filter = settings.denoiser?.let { NoiseFilter(outChannels, it) }
                 val outRate = when {
+                    // The noise remover only knows 48 kHz.
+                    filter != null -> NOISE_RATE
                     settings.codec == "FLAC" -> rate
                     settings.codec == "AAC" && rate in listOf(32000, 44100, 48000) -> rate
                     else -> 48000
@@ -192,20 +208,22 @@ fun studioAudio(source: File, output: File, settings: AudioSettings, cancelled: 
                 if (settings.codec == "FLAC") {
                     val out = output.outputStream().buffered(1 shl 16)
                     stream = out
-                    flac = FlacWriter(out, rate, outChannels)
+                    flac = FlacWriter(out, outRate, outChannels)
                 } else {
                     val bitrate = if (outChannels >= 6) maxOf(settings.bitrate, 384_000) else settings.bitrate
                     packed = Packed(output, settings.codec == "Opus", outRate, outChannels, bitrate)
                 }
             }
-            val sound = resampler!!.run(mixChannels(pcm, channels, outChannels, settings.centre, settings.rear, gain))
-            flac?.write(sound)
-            packed?.write(sound, false)
-            tick(part, "Converting the audio")
+            val sound = resampler!!.run(
+                mixChannels(pcm, channels, outChannels, settings.centre, settings.rear, if (filter == null) gain else 1.0),
+            )
+            put(filter?.feed(sound) ?: sound)
+            tick(part, if (filter == null) "Converting the audio" else "Removing noise")
             true
         }
         if (cancelled()) return ""
         check(resampler != null) { "No audio could be read" }
+        filter?.let { put(it.end()) }
         flac?.finish()
         packed?.finish()
     } finally {
@@ -218,5 +236,5 @@ fun studioAudio(source: File, output: File, settings: AudioSettings, cancelled: 
         6 -> "5.1"
         else -> "$outChannels channels"
     }
-    return report + "$layout ${settings.codec}."
+    return report + "$layout ${settings.codec}." + if (filter != null) " Noise removed." else ""
 }

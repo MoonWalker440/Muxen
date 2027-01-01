@@ -77,6 +77,8 @@ Your media is processed right on your device, bringing powerful media engineerin
 - **🔤 Font finder:** attach fonts required by styled `.ass` subtitles.
 - **🩺 Pre-mux check:** detect missing fonts, missing languages and duplicate default tracks.
 - **✍️ Rename by template:** `{show} - S{s}E{e} [{res}]`
+- **🎁 Release pack:** subtitles, fonts, chapters, audio and keyframe screenshots from one video, as one `.zip`.
+- **📸 Keyframe screenshots:** full size, with the subtitle track you pick (plain text style; picture subtitles are not drawn).
 
 ### ⏱️ Sync & timing
 - **🤖 Auto sync:** align subtitles with speech in the video.
@@ -137,6 +139,8 @@ Your media is processed right on your device, bringing powerful media engineerin
 - **Muxing:** TV and player compatibility check, editions and ordered chapters, intro and credit markers, gap-free append, bulk tags, NFO files, split by size
 - **Subtitles:** speech to text and AI proofreading (your own API key), DVD VobSub reading, translation memory, side-by-side editor, sign extraction, SRT / ASS / VTT / TTML conversion, font shrinking
 - **Video:** exact-frame trim, HDR to SDR, rotate and flip, season intro and logo removal, GIF and clip maker
+- **Upscaling:** 1440p and 2160p output with sharpening (it resizes, it does not invent detail)
+- **Noise removal:** cleans speech with DeepFilterNet3, on the phone, in Audio studio and the video encoder
 - **Audio:** spectrogram, silence trimming, speed change with pitch kept
 - **Library:** season report, duplicate finder, WebDAV and FTP, send to Google Drive, Home screen shortcuts, Telegram notifications, two-pane layout on tablets
 

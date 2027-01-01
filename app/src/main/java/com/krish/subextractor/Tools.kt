@@ -714,4 +714,4 @@ private val BASE_TOOLS: List<Tool> = listOf(
     )) { compare() },
 )
 
-val TOOLS: List<Tool> by lazy { BASE_TOOLS + STUDIO_TOOLS + PRO_TOOLS }
+val TOOLS: List<Tool> by lazy { BASE_TOOLS + STUDIO_TOOLS + PRO_TOOLS + PACK_TOOLS }
