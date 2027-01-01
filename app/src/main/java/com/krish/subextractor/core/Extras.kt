@@ -46,21 +46,34 @@ private val ASS_EVENT = Regex("""^((?:Dialogue|Comment):\s*[^,]*,)([^,]+),([^,]+
 private val ASS_TIME = Regex("""(\d+):(\d{2}):(\d{2})\.(\d{2})""")
 
 /** Multiplies every time by [factor] and adds [shiftMs]. Styles and layout stay as they are. */
-fun retime(content: String, extension: String, factor: Double, shiftMs: Long = 0): String {
-    fun moved(ms: Long) = ((ms * factor).roundToLong() + shiftMs).coerceAtLeast(0)
+fun retime(content: String, extension: String, factor: Double, shiftMs: Long = 0): String =
+    retimeEach(content, extension) { _, ms -> (ms * factor).roundToLong() + shiftMs }
+
+/** Moves every time with [move], which is also told where the line it belongs to starts. */
+fun retimeEach(content: String, extension: String, move: (start: Long, ms: Long) -> Long): String {
+    fun moved(start: Long, ms: Long) = move(start, ms).coerceAtLeast(0)
     if (extension.lowercase() in listOf("ass", "ssa")) {
-        fun ass(text: String): String {
-            val m = ASS_TIME.matchEntire(text.trim()) ?: return text
-            val (h, min, s, cs) = m.destructured
-            val v = moved(h.toLong() * 3_600_000 + min.toLong() * 60_000 + s.toLong() * 1000 + cs.toLong() * 10)
+        fun read(text: String): Long? {
+            val (h, min, s, cs) = ASS_TIME.matchEntire(text.trim())?.destructured ?: return null
+            return h.toLong() * 3_600_000 + min.toLong() * 60_000 + s.toLong() * 1000 + cs.toLong() * 10
+        }
+        fun ass(start: Long?, text: String): String {
+            val v = moved(start ?: return text, read(text) ?: return text)
             return "%d:%02d:%02d.%02d".format(v / 3_600_000, v / 60_000 % 60, v / 1000 % 60, v / 10 % 100)
         }
-        return ASS_EVENT.replace(content) { "${it.groupValues[1]}${ass(it.groupValues[2])},${ass(it.groupValues[3])}," }
+        return ASS_EVENT.replace(content) {
+            val start = read(it.groupValues[2])
+            "${it.groupValues[1]}${ass(start, it.groupValues[2])},${ass(start, it.groupValues[3])},"
+        }
     }
     return content.lines().joinToString("\n") { line ->
+        fun read(match: MatchResult): Long {
+            val (h, m, s, _, ms) = match.destructured
+            return h.toLong() * 3_600_000 + m.toLong() * 60_000 + s.toLong() * 1000 + ms.toLong()
+        }
         if (!line.contains("-->")) line else SRT_TIME.replace(line) {
-            val (h, m, s, sep, ms) = it.destructured
-            val v = moved(h.toLong() * 3_600_000 + m.toLong() * 60_000 + s.toLong() * 1000 + ms.toLong())
+            val sep = it.groupValues[4]
+            val v = moved(SRT_TIME.find(line)?.let(::read) ?: 0L, read(it))
             "%02d:%02d:%02d%s%03d".format(v / 3_600_000, v / 60_000 % 60, v / 1000 % 60, sep, v % 1000)
         }
     }

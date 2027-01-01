@@ -319,13 +319,19 @@ object ToolEngine {
      * Like [copyStreams], but the input is written by [feed] while FFmpeg runs, so the source
      * is never stored.
      */
-    fun copyStreamsFrom(maps: List<String>, outputPath: String, feed: (java.io.OutputStream) -> Unit): String? {
+    fun copyStreamsFrom(
+        maps: List<String>, outputPath: String, extraFiles: List<String> = emptyList(),
+        /** This many of the first subtitle tracks are MP4 text, which Matroska needs as SubRip. */
+        textToSrt: Int = 0, feed: (java.io.OutputStream) -> Unit,
+    ): String? {
         if (!hasTool(CommandBuilder.FFMPEG)) return "The bundled FFmpeg tool is not available on this device."
         val viaLinker = ffmpegAttemptOrder(linkerAvailable()).firstOrNull {
             runBlockingCommand(listOf(CommandBuilder.FFMPEG, "-version"), timeoutSeconds = 15, viaLinker = it).exitCode == 0
         } ?: return "FFmpeg could not start."
         val args = listOf(CommandBuilder.FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-i", "/proc/self/fd/0") +
-            maps.flatMap { listOf("-map", it) } + listOf("-c", "copy", outputPath)
+            extraFiles.flatMap { listOf("-i", it) } +
+            maps.flatMap { listOf("-map", it) } + extraFiles.indices.flatMap { listOf("-map", "${it + 1}") } +
+            listOf("-c", "copy") + (0 until textToSrt).flatMap { listOf("-c:s:$it", "srt") } + outputPath
         val process = startProcess(args, viaLinker)
         val last = java.util.concurrent.atomic.AtomicReference("")
         val reader = Thread { readLines(process) { if (it.isNotBlank()) last.set(it.trim()) } }.apply { isDaemon = true; start() }

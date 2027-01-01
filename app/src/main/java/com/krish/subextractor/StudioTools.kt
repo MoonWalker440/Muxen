@@ -413,7 +413,7 @@ private fun audioExtension(codec: String) = when (codec) {
  * Converts every audio track of [source] and returns them in one file, keeping languages and
  * names. Null when there is no audio. [cut] removes a hidden lead-in first, as for the picture.
  */
-private fun ToolRun.convertSound(source: File, settings: AudioSettings, cut: Boolean): File? {
+internal fun ToolRun.convertSound(source: File, settings: AudioSettings, cut: Boolean): File? {
     var input = source
     if (cut) {
         val trimmed = File(work, "cut.mka")
