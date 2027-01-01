@@ -13,6 +13,7 @@ import com.krish.subextractor.core.NOISE_RATE
 import com.krish.subextractor.core.NoiseFilter
 import com.krish.subextractor.core.loudnessGain
 import com.krish.subextractor.core.mixChannels
+import com.krish.subextractor.engine.ToolEngine
 import java.io.File
 import java.nio.ByteOrder
 
@@ -143,12 +144,33 @@ internal class Packed(file: File, opus: Boolean, private val rate: Int, private 
     }
 }
 
+/** Loudness and noise work first, into FLAC, which FFmpeg then packs as Opus with all its channels. */
+private fun surroundOpus(source: File, output: File, settings: AudioSettings, cancelled: () -> Boolean, progress: (Float, String) -> Unit): String {
+    val middle = File(output.parentFile, output.nameWithoutExtension + ".middle.flac")
+    try {
+        val plain = AudioSettings("FLAC", settings.channels, 0, settings.target, settings.centre, settings.rear, settings.denoiser)
+        val report = studioAudio(source, middle, plain, cancelled, progress)
+        if (cancelled()) return ""
+        progress(0f, "Writing Opus")
+        ToolEngine.export(
+            middle.absolutePath,
+            listOf(
+                "-map", "0:a", "-af", "aformat=channel_layouts=mono|stereo|5.1|7.1", "-c:a", "libopus",
+                "-b:a", settings.bitrate.toString(), "-mapping_family", "1",
+            ),
+            output.absolutePath,
+        )?.let { error("Could not write Opus: $it") }
+        return report.replace(" FLAC.", " Opus.")
+    } finally {
+        middle.delete()
+    }
+}
+
 /** Converts the first audio track. Returns a sentence about what was done. */
 fun studioAudio(source: File, output: File, settings: AudioSettings, cancelled: () -> Boolean, progress: (Float, String) -> Unit): String {
-    if (settings.codec == "Opus") {
-        if (Build.VERSION.SDK_INT < 29) error("Opus needs Android 10 or later")
-        check(settings.channels in 1..2) { "Opus is limited to mono or stereo here. Use AAC or FLAC for 5.1." }
-    }
+    // The phone's Opus encoder stops at stereo, so anything that may be surround goes to libopus.
+    if (settings.codec == "Opus" && settings.channels !in 1..2) return surroundOpus(source, output, settings, cancelled, progress)
+    if (settings.codec == "Opus" && Build.VERSION.SDK_INT < 29) error("Opus needs Android 10 or later")
     var report = ""
     var gain = 1.0
     var shown = 0L

@@ -389,11 +389,6 @@ private fun ToolRun.encode(): String {
         on("audioOn") -> audioSettings("audioCodec", "audioBitrate")
         else -> null
     }
-    if (sound?.codec == "Opus") {
-        // Found out now rather than after a long encode.
-        val wide = identify(source).tracks.any { it.type == "audio" && (it.properties["audio_channels"]?.toIntOrNull() ?: 2) > 2 }
-        if (sound.channels !in 1..2 && (sound.channels != 0 || wide)) throw IOException("Opus needs Stereo or Mono here. Change \"Channels\".")
-    }
     val picture = File(work, "video.mp4")
     val start = encodeFiltered(source, picture, settings, cancelled) { status("Encoding", it) }
     if (cancelled()) return ""

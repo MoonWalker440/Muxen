@@ -36,6 +36,17 @@ jobs:
           git checkout -q FETCH_HEAD -- app/src/main/jniLibs
           mkdir -p "$PROJECT/app/src/main"
           cp -r app/src/main/jniLibs "$PROJECT/app/src/main/"
+      # FFmpeg with DTS, AC-3, TrueHD decoding and libopus. Built once, then cached.
+      - uses: actions/cache@v4
+        id: ffmpeg
+        with:
+          path: /tmp/ffmpeg-out
+          key: ffmpeg-${{ hashFiles('**/scripts/build-ffmpeg.sh') }}
+      - name: Build FFmpeg
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        run: bash "$PROJECT/scripts/build-ffmpeg.sh" /tmp/ffmpeg-out/libffmpeg.so
+      - name: Use that FFmpeg
+        run: cp /tmp/ffmpeg-out/libffmpeg.so "$PROJECT/app/src/main/jniLibs/arm64-v8a/libffmpeg.so"
       - name: Download models
         run: |
           base=https://huggingface.co/PaddlePaddle

@@ -2,7 +2,7 @@
 
 Muxen is a modified version of MKV Forge (https://github.com/AnantoArafin/mkvforge-android, commit b51c2804bff28eea0bb34abb3c8964b87a1d3876), changed in December 2026: renamed, new icon, in-app updater removed, hardsub extraction, subtitle erasing and translation added. Muxen is free software under GPL-2.0-or-later. It is not affiliated with MKV Forge or MKVToolNix.
 
-The native tools are fetched from that commit at build time. Muxen also includes ONNX Runtime (MIT) and PaddleOCR models (Apache-2.0). Subtitle erasing follows the temporal background reuse idea of Video Subtitle Remover Pro (https://github.com/SysAdminDoc/VideoSubtitleRemover, MIT), written anew in Kotlin. The app font is Nunito Bold (SIL Open Font License 1.1, see licenses/OFL-1.1-Nunito.txt).
+The native tools are fetched from that commit at build time. Muxen also includes ONNX Runtime (MIT) and PaddleOCR models (Apache-2.0). FFmpeg itself is not taken from that commit: `scripts/build-ffmpeg.sh` builds it from FFmpeg n9.1 (LGPL-2.1-or-later) with libopus 1.5.2 (BSD-3-Clause). Subtitle erasing follows the temporal background reuse idea of Video Subtitle Remover Pro (https://github.com/SysAdminDoc/VideoSubtitleRemover, MIT), written anew in Kotlin. The app font is Nunito Bold (SIL Open Font License 1.1, see licenses/OFL-1.1-Nunito.txt).
 
 The notice of MKV Forge follows, unchanged.
 

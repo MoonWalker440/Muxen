@@ -140,6 +140,10 @@ Your media is processed right on your device, bringing powerful media engineerin
 - **Subtitles:** speech to text and AI proofreading (your own API key), DVD VobSub reading, translation memory, side-by-side editor, sign extraction, SRT / ASS / VTT / TTML conversion, font shrinking
 - **Video:** exact-frame trim, HDR to SDR, rotate and flip, season intro and logo removal, GIF and clip maker
 - **Upscaling:** 1440p and 2160p output with sharpening (it resizes, it does not invent detail)
+- **Remux from a link:** drop or add tracks without storing the source first; mirror links and custom headers
+- **Release work:** retime subtitles across releases, drift finder, subtitle compare, release checker, upgrade check, season loudness
+- **Delivery:** device profiles, quality zones, size estimate, Telegram splitting (2 GB with your own Bot API server)
+- **Surround and DTS:** DTS, AC3 and TrueHD are decoded in software when the phone cannot; Opus can be 5.1
 - **Noise removal:** cleans speech with DeepFilterNet3, on the phone, in Audio studio and the video encoder
 - **Audio:** spectrogram, silence trimming, speed change with pitch kept
 - **Library:** season report, duplicate finder, WebDAV and FTP, send to Google Drive, Home screen shortcuts, Telegram notifications, two-pane layout on tablets
@@ -147,12 +151,11 @@ Your media is processed right on your device, bringing powerful media engineerin
 ## ⚠️ Current limitations
 
 - 10-bit and HDR video is converted to 8-bit SDR when encoding
-- 5.1 output is AAC or FLAC, not Opus; AV1 needs Android 14 and a supporting encoder
+- AV1 needs Android 14 and a supporting encoder
 - Quality score is SSIM and PSNR, not VMAF
 - DVD (VobSub) picture subtitles are not supported.
 - Erase, burn and compress do not support 10-bit, HDR or rotated video. These operations re-encode the picture and may take time.
 - Trim cuts are made at keyframes, not necessarily at the exact second selected.
-- Audio conversion and matching depend on your phone's decoders; DTS and AC3 may not be supported.
 - Presets and saved API keys are stored in the app's private storage.
 
 ## 🔒 Privacy

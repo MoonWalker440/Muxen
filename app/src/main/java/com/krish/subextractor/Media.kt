@@ -19,6 +19,7 @@ import android.text.TextPaint
 import com.krish.subextractor.core.Cue
 import com.krish.subextractor.core.DECODER_SHIFT_US
 import com.krish.subextractor.core.leadInUs
+import com.krish.subextractor.engine.ToolEngine
 import com.krish.subextractor.core.showFromUs
 import java.io.File
 import java.io.FileInputStream
@@ -27,9 +28,49 @@ import java.nio.ByteOrder
 internal fun MediaExtractor.firstTrack(prefix: String): Int? =
     (0 until trackCount).firstOrNull { getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith(prefix) == true }
 
+private fun phoneDecodes(file: File): Boolean {
+    val extractor = MediaExtractor()
+    return try {
+        extractor.setDataSource(file.absolutePath)
+        val format = extractor.getTrackFormat(extractor.firstTrack("audio/") ?: return false)
+        val decoder = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
+        try {
+            decoder.configure(format, null, null, 0)
+            true
+        } finally {
+            decoder.release()
+        }
+    } catch (e: Exception) {
+        false
+    } finally {
+        extractor.release()
+    }
+}
+
+/** For DTS, AC-3, TrueHD and the like: a lossless copy made by FFmpeg that every phone can read. */
+private fun softwareSound(file: File): File? {
+    if (phoneDecodes(file)) return null
+    val copy = File.createTempFile("sound", ".flac")
+    val failed = ToolEngine.export(file.absolutePath, listOf("-map", "0:a:0", "-c:a", "flac", "-sample_fmt", "s16"), copy.absolutePath)
+    if (failed == null) return copy
+    copy.delete()
+    return null
+}
+
 /** Decodes the first audio track. [onPcm] gets 16-bit samples, interleaved; return false to stop. */
 internal fun decodeAudio(
     file: File, cancelled: () -> Boolean, startMs: Long = 0, onPcm: (pcm: ShortArray, channels: Int, rate: Int, part: Float) -> Boolean,
+) {
+    val helper = softwareSound(file)
+    try {
+        decodeDirect(helper ?: file, cancelled, startMs, onPcm)
+    } finally {
+        helper?.delete()
+    }
+}
+
+private fun decodeDirect(
+    file: File, cancelled: () -> Boolean, startMs: Long, onPcm: (pcm: ShortArray, channels: Int, rate: Int, part: Float) -> Boolean,
 ) {
     val extractor = MediaExtractor()
     var codec: MediaCodec? = null
