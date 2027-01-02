@@ -60,6 +60,7 @@ import com.krish.subextractor.core.fileType
 import com.krish.subextractor.core.hubOf
 import com.krish.subextractor.core.quickActions
 import com.krish.subextractor.engine.MediaInfoProbe
+import com.krish.subextractor.engine.MediaInfoReport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -82,25 +83,34 @@ private fun displayName(context: Context, uri: Uri): String = runCatching {
 }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "file"
 
 /** A few words on each track, read in place without copying the file. */
-private fun trackSummary(context: Context, uri: Uri, name: String): List<String> = runCatching {
-    context.contentResolver.openFileDescriptor(uri, "r")?.use { file ->
-        val report = MediaInfoProbe.read("/proc/self/fd/${file.fd}", name) ?: return@use null
-        fun words(kind: String, label: String) = report.sections.filter { it.kind == kind }
-            .mapNotNull { section -> section.fields.firstOrNull { it.label == label }?.value }
-        buildList {
-            words("Video", "Format").firstOrNull()?.let { format ->
-                val height = words("Video", "Height").firstOrNull()?.filter { it.isDigit() }
-                add("Video: $format" + if (height.isNullOrEmpty()) "" else " ${height}p")
-            }
-            val audio = words("Audio", "Format")
-            if (audio.isNotEmpty()) {
-                add("Audio: " + words("Audio", "Language").ifEmpty { audio }.distinct().take(3).joinToString("/"))
-            }
-            val subs = words("Text", "Format")
-            if (subs.isNotEmpty()) add("Subs: ${subs.size} ${subs.distinct().take(2).joinToString("/")}")
+private fun trackSummary(context: Context, uri: Uri, name: String): List<String> {
+    val report: MediaInfoReport = runCatching {
+        context.contentResolver.openFileDescriptor(uri, "r")?.use { MediaInfoProbe.read("/proc/self/fd/${it.fd}", name) }
+    }.getOrNull() ?: return emptyList()
+
+    fun words(kind: String, label: String): List<String> {
+        val found = ArrayList<String>()
+        for (section in report.sectionsOf(kind)) {
+            section.fields.firstOrNull { it.label == label }?.let { found.add(it.value) }
         }
+        return found
     }
-}.getOrNull().orEmpty()
+
+    val lines = ArrayList<String>()
+    val format = words("Video", "Format").firstOrNull()
+    if (format != null) {
+        val height = words("Video", "Height").firstOrNull().orEmpty().filter { it.isDigit() }
+        lines.add("Video: $format" + if (height.isEmpty()) "" else " ${height}p")
+    }
+    val audio = words("Audio", "Format")
+    if (audio.isNotEmpty()) {
+        val named = words("Audio", "Language").ifEmpty { audio }
+        lines.add("Audio: " + named.distinct().take(3).joinToString("/"))
+    }
+    val subs = words("Text", "Format")
+    if (subs.isNotEmpty()) lines.add("Subs: ${subs.size} ${subs.distinct().take(2).joinToString("/")}")
+    return lines
+}
 
 private fun actionLabel(action: String) = when (action) {
     "@inspect" -> "Inspect"
