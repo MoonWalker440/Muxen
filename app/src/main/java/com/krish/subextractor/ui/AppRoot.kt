@@ -22,7 +22,9 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Bookmarks
-import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.HourglassEmpty
+import com.krish.subextractor.listedTools
+import com.krish.subextractor.runningCount
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import com.krish.subextractor.StudioDialogs
@@ -141,7 +143,7 @@ private data class PickerRequest(
 private fun destinationIcon(destination: AppDestination): ImageVector = when (destination) {
     AppDestination.Home -> Icons.Rounded.Home
     AppDestination.Tools -> Icons.Rounded.Build
-    AppDestination.Tasks -> Icons.Rounded.Checklist
+    AppDestination.Tasks -> Icons.Rounded.HourglassEmpty
     AppDestination.Presets -> Icons.Rounded.Bookmarks
     AppDestination.Subtitles -> Icons.Rounded.Subtitles
     AppDestination.Lab -> Icons.Rounded.Tune
@@ -365,8 +367,8 @@ private fun AppShell(viewModel: AppViewModel) {
     EditorDialog()
     ToolsDialog(askNotifications = { askNotifications() })
     PlayerDialog()
-    var searching by remember { mutableStateOf(false) }
-    if (searching) SearchDialog(onClose = { searching = false })
+    var searching by remember { mutableStateOf<String?>(null) }
+    searching?.let { SearchDialog(it, onClose = { searching = null }) }
     StudioDialogs()
     PairDialog()
 
@@ -408,7 +410,9 @@ private fun AppShell(viewModel: AppViewModel) {
                             when (tab) {
                                 AppDestination.Home -> HomeScreen(
                                     onMenu = { scope.launch { drawer.open() } },
-                                    onSearch = { searching = true },
+                                    onSearch = { searching = it },
+                                    onSettings = { viewModel.navigate(AppDestination.Settings) },
+                                    onOcr = { viewModel.navigate(AppDestination.Subtitles) },
                                     onHub = { hub ->
                                         ToolsPlace.hub = hub
                                         scope.launch { ToolsPlace.list.scrollToItem(0) }
@@ -496,7 +500,14 @@ private fun AppShell(viewModel: AppViewModel) {
                                 selected = item == if (tab.inBar) tab else AppDestination.Home,
                                 onClick = { viewModel.navigate(item) },
                                 icon = { Icon(destinationIcon(item), contentDescription = null) },
-                                label = { Text(item.label, maxLines = 1) },
+                                label = {
+                                    val count = when (item) {
+                                        AppDestination.Tools -> listedTools().size
+                                        AppDestination.Tasks -> runningCount()
+                                        else -> 0
+                                    }
+                                    Text(if (count > 0) "${item.label} ($count)" else item.label, maxLines = 1)
+                                },
                             )
                         }
                     }

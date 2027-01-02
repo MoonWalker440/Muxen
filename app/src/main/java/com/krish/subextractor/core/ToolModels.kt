@@ -2,13 +2,24 @@
 // How tools are grouped, badged and offered for a chosen file. Plain data, so it is tested on its own.
 package com.krish.subextractor.core
 
-enum class Hub(val title: String) {
-    MUX("Muxing and tracks"),
-    SUBTITLES("Subtitles"),
-    VIDEO("Video and encoding"),
-    AUDIO("Audio and sync"),
-    LINKS("Links and sharing"),
-    CHECKS("Checks and reports"),
+enum class Hub(val title: String, val line: String) {
+    MUX("Muxing and tracks", "Batch, fonts, chapters"),
+    SUBTITLES("Subtitles", "OCR, translation, ASS/SRT"),
+    VIDEO("Video and encoding", "Trim, target size, burn-in"),
+    AUDIO("Audio and sync", "Delay finder, loudness"),
+    LINKS("Links and sharing", "GoFile, Pixeldrain, Telegram"),
+    CHECKS("Checks and reports", "MediaInfo, integrity, compare"),
+}
+
+/** "2m 10s left", from how far a job has come since it was first seen. Empty until that can be told. */
+fun timeLeft(elapsedMs: Long, from: Float, now: Float): String {
+    if (elapsedMs < 3_000 || now - from < 0.005f) return ""
+    val seconds = (elapsedMs * (1f - now) / (now - from) / 1000).toLong()
+    return when {
+        seconds >= 3600 -> "${seconds / 3600}h ${seconds % 3600 / 60}m left"
+        seconds >= 60 -> "${seconds / 60}m ${seconds % 60}s left"
+        else -> "${seconds}s left"
+    }
 }
 
 private val HUB_IDS = mapOf(

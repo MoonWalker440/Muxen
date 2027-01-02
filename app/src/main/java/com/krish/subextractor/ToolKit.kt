@@ -199,6 +199,7 @@ object ToolJobs {
     fun start(context: Context, tool: Tool, values: Map<String, String>, files: Map<String, List<Uri>>) {
         if (state.value.running != null) return
         stop = false
+        Guard.paused.value = false
         pending = Triple(tool, values, files)
         state.update { it.copy(running = tool.id, fraction = null, status = "Starting", result = "", failed = false, image = null) }
         context.startForegroundService(Intent(context, ToolService::class.java))

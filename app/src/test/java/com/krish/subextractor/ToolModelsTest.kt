@@ -19,6 +19,12 @@ class ToolModelsTest {
         assertTrue(quickActions(FileType.SUBTITLE).none { it == "encode" })
     }
 
+    @Test fun remainingTime() {
+        assertEquals("", timeLeft(1_000, 0f, 0.5f))
+        assertEquals("1m 0s left", timeLeft(60_000, 0f, 0.5f))
+        assertEquals("2h 0m left", timeLeft(800_000, 0f, 0.1f))
+    }
+
     @Test fun onlyLongPagesAreFolded() {
         val keys = listOf("video", "a", "b", "c", "d", "e", "f")
         assertEquals(setOf("d", "e", "f"), advancedKeys(keys, setOf("video"), emptyMap()))

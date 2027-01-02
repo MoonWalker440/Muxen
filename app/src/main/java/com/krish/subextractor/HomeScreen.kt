@@ -5,6 +5,22 @@ package com.krish.subextractor
 import com.krish.subextractor.ui.components.OutlinedButton
 import com.krish.subextractor.ui.components.Button
 import android.content.Context
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.BorderStroke
+import android.widget.Toast
+import android.speech.RecognizerIntent
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -123,13 +139,15 @@ private fun actionLabel(action: String) = when (action) {
 @Composable
 fun HomeScreen(
     onMenu: () -> Unit,
-    onSearch: () -> Unit,
+    onSearch: (String) -> Unit,
+    onSettings: () -> Unit,
     onHub: (Hub) -> Unit,
     onPasteLink: () -> Unit,
     onBatch: () -> Unit,
     onInspect: (Uri) -> Unit,
     onMux: (Uri) -> Unit,
     onSubtitles: (Uri, String) -> Unit,
+    onOcr: () -> Unit,
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -147,6 +165,20 @@ fun HomeScreen(
         }
     }
     val tools = listedTools()
+    fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    val speak = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let(onSearch)
+    }
+    val clipboard = LocalClipboardManager.current
+    // The clipboard is only read when the button is tapped.
+    fun openCopied() {
+        val links = Regex("""https?://\S+""").findAll(clipboard.getText()?.text.orEmpty()).map { it.value }.toList()
+        if (links.isEmpty()) return toast("No link in the clipboard")
+        Links.back()
+        Links.setUrl(links.joinToString("\n"))
+        Links.show()
+        Links.openLink()
+    }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -158,47 +190,75 @@ fun HomeScreen(
                 Text("Muxen", style = MaterialTheme.typography.headlineSmall)
                 Text("Master your media. Own every detail", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
+            IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, "Settings") }
         }
 
-        Surface(
-            onClick = onSearch,
-            shape = MaterialTheme.shapes.extraLarge,
-            color = colors.surfaceContainer,
-            border = cardBorder(),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Search, null, tint = colors.onSurfaceVariant)
-                Spacer(Modifier.width(12.dp))
-                Text("Search ${tools.size} tools", color = colors.onSurfaceVariant)
+        Box {
+            Surface(
+                onClick = { onSearch("") },
+                shape = CircleShape,
+                color = colors.surfaceContainer,
+                border = BorderStroke(1.dp, colors.outline),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+            ) {
+                Row(Modifier.padding(start = 18.dp, top = 6.dp, bottom = 6.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Search, null, tint = colors.onSurfaceVariant)
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        "Search tools or tags…", color = colors.onSurfaceVariant, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = {
+                        val ask = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        runCatching { speak.launch(ask) }.onFailure { toast("This phone has no voice input") }
+                    }) { Icon(Icons.Rounded.Mic, "Search by voice", tint = colors.onSurfaceVariant) }
+                }
+            }
+            Surface(
+                shape = CircleShape,
+                color = colors.surfaceContainerHigh,
+                border = BorderStroke(1.dp, colors.outline),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 44.dp),
+            ) {
+                Text("${tools.size} tools", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp))
             }
         }
         // Starred tools first, then the last ones used.
         val quick = (favourites.toList().sorted() + records.mapNotNull { it.tool }).distinct()
             .mapNotNull { id -> tools.firstOrNull { it.id == id } }.take(6)
-        if (quick.isNotEmpty()) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                quick.forEach { tool -> AssistChip(onClick = { ToolJobs.openTool(tool.id) }, label = { Text(tool.title) }) }
-            }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            quick.forEach { tool -> AssistChip(onClick = { ToolJobs.openTool(tool.id) }, label = { Text(tool.title) }) }
+            AssistChip(onClick = onOcr, label = { Text("Hard-sub OCR") })
         }
 
-        Panel {
+        Panel(tinted = true) {
             val uri = chosen?.let(Uri::parse)
             if (uri == null) {
                 Text("Start with a file or a link", style = MaterialTheme.typography.titleMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { pick.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Rounded.FolderOpen, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Open file")
-                    }
-                    OutlinedButton(onClick = onPasteLink, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Rounded.Link, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Paste link")
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StartButton("Open file", Icons.Rounded.FolderOpen, Modifier.weight(1f).fillMaxHeight()) { pick.launch(arrayOf("*/*")) }
+                    StartButton("Paste link", Icons.Rounded.Link, Modifier.weight(1f).fillMaxHeight(), onClick = onPasteLink)
+                    StartButton("Copied URL", Icons.Rounded.ContentPaste, Modifier.weight(1f).fillMaxHeight(), "opens at once", ::openCopied)
+                }
+                Button(onClick = onBatch, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.Repeat, null)
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text("Batch mux a season")
+                        Text("Many files or episodes", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                     }
                 }
-                OutlinedButton(onClick = onBatch, modifier = Modifier.fillMaxWidth()) { Text("Batch mux a season") }
+                Surface(onClick = onPasteLink, shape = MaterialTheme.shapes.medium, color = colors.surfaceContainerHigh, border = cardBorder()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Bolt, null, tint = colors.primary)
+                        Text(
+                            "Link → Translate subtitles → Mux", style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                        )
+                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = colors.onSurfaceVariant)
+                    }
+                }
             } else {
                 val name = displayName(context, uri)
                 val type = fileType(name)
@@ -242,12 +302,25 @@ fun HomeScreen(
                     ) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Icon(hubIcon(hub), null, tint = colors.primary)
-                            Text(hub.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, minLines = 2)
+                            Text(hub.title, style = MaterialTheme.typography.titleSmall, maxLines = 2)
                             Text("${tools.count { hubOf(it.id) == hub }} tools", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            Text(hub.line, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2, minLines = 2)
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+/** One of the three equal ways to start, drawn small enough to sit side by side. */
+@Composable
+private fun StartButton(label: String, icon: ImageVector, modifier: Modifier, note: String? = null, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, modifier = modifier, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, null)
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            if (note != null) Text(note, style = MaterialTheme.typography.labelSmall, maxLines = 1)
         }
     }
 }

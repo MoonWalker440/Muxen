@@ -4,6 +4,11 @@ package com.krish.subextractor
 
 import com.krish.subextractor.ui.components.OutlinedButton
 import android.widget.Toast
+import com.krish.subextractor.core.timeLeft
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.HourglassEmpty
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -77,11 +82,13 @@ internal fun cardBorder() = BorderStroke(1.dp, MaterialTheme.colorScheme.outline
 
 /** The one card style of these screens: flat, with a thin border. */
 @Composable
-internal fun Panel(content: @Composable ColumnScope.() -> Unit) {
+internal fun Panel(tinted: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
     Surface(
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = cardBorder(),
+        // A tinted panel takes a little of the accent, to mark the place to start.
+        color = if (tinted) colors.primary.copy(alpha = 0.08f).compositeOver(colors.surfaceContainer) else colors.surfaceContainer,
+        border = if (tinted) BorderStroke(1.dp, colors.primary.copy(alpha = 0.35f)) else cardBorder(),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
@@ -163,8 +170,8 @@ fun ToolsScreen() {
 
 /** Full-screen search over every tool. */
 @Composable
-fun SearchDialog(onClose: () -> Unit) {
-    var query by remember { mutableStateOf("") }
+fun SearchDialog(initial: String, onClose: () -> Unit) {
+    var query by remember { mutableStateOf(initial) }
     val focus = remember { FocusRequester() }
     FullPage("Search", onClose = onClose) {
         OutlinedTextField(
@@ -309,25 +316,58 @@ fun AppDrawer(open: Boolean, onPurge: () -> Unit, onSettings: () -> Unit, onAbou
     }
 }
 
-/** What is running now, shown above the bottom bar on every page but Tasks. */
+private data class Running(val title: String, val status: String, val fraction: Float?, val canPause: Boolean)
+
 @Composable
-fun RunningStrip(onClick: () -> Unit) {
+private fun runningJobs(): List<Running> {
     val tool by ToolJobs.state.collectAsState()
     val mux by JobManager.status.collectAsState()
     val extracting by Jobs.list.collectAsState()
     val extractRunning by Jobs.running.collectAsState()
-    val running = TOOLS.firstOrNull { it.id == tool.running }?.let { Triple(it.title, tool.status, tool.fraction) }
-        ?: (mux as? JobStatus.Running)?.let { Triple(it.title, it.detail, it.progress) }
-        ?: extracting.firstOrNull { extractRunning && it.active }?.let { Triple(it.name, it.status, it.progress) }
-        ?: return
-    val (title, status, fraction) = running
-    Surface(onClick = onClick, color = MaterialTheme.colorScheme.surfaceContainer, border = cardBorder(), modifier = Modifier.fillMaxWidth()) {
+    return listOfNotNull(
+        TOOLS.firstOrNull { it.id == tool.running }?.let { Running(it.title, tool.status, tool.fraction, true) },
+        (mux as? JobStatus.Running)?.let { Running(it.title, it.detail, it.progress, false) },
+        extracting.firstOrNull { extractRunning && it.active }?.let { Running(it.name, it.status, it.progress, false) },
+    )
+}
+
+/** How many jobs run right now, for the bottom bar. */
+@Composable
+fun runningCount(): Int = runningJobs().size
+
+/** What is running now, shown above the bottom bar on every page but Tasks. */
+@Composable
+fun RunningStrip(onClick: () -> Unit) {
+    val job = runningJobs().firstOrNull() ?: return
+    val paused by Guard.paused.collectAsState()
+    val start = remember(job.title) { System.currentTimeMillis() to (job.fraction ?: 0f) }
+    val fraction = job.fraction
+    val details = listOfNotNull(
+        job.title,
+        job.status + if (fraction != null) " (${(fraction * 100).toInt()}%)" else "",
+        fraction?.let { timeLeft(System.currentTimeMillis() - start.first, start.second, it) }?.takeIf { it.isNotEmpty() && !paused },
+    ).joinToString(" • ")
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = cardBorder(),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+    ) {
         Column {
-            Text(
-                "$title · $status", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-            val bar = Modifier.fillMaxWidth()
+            Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.HourglassEmpty, null, modifier = Modifier.size(18.dp))
+                Text(
+                    details, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 12.dp),
+                )
+                if (job.canPause) {
+                    IconButton(onClick = { Guard.paused.value = !paused }) {
+                        Icon(if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (paused) "Resume" else "Pause")
+                    }
+                }
+            }
+            val bar = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 6.dp)
             if (fraction != null) LinearProgressIndicator(progress = { fraction }, modifier = bar) else LinearProgressIndicator(bar)
         }
     }
