@@ -2,6 +2,7 @@
 // Home screen shortcuts, Telegram messages, translation memory and the side-by-side editor.
 package com.krish.subextractor
 
+import com.krish.subextractor.ui.components.Button
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ShortcutInfo
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface

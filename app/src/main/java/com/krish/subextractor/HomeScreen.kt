@@ -2,6 +2,8 @@
 // The Home tab: search, start from a file or a link, and the six groups of tools.
 package com.krish.subextractor
 
+import com.krish.subextractor.ui.components.OutlinedButton
+import com.krish.subextractor.ui.components.Button
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -33,11 +35,9 @@ import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable

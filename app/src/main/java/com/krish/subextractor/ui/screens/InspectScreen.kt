@@ -3,6 +3,9 @@
 
 package com.krish.subextractor.ui.screens
 
+import com.krish.subextractor.ui.components.FilledTonalButton
+import com.krish.subextractor.ui.components.OutlinedButton
+import com.krish.subextractor.ui.components.Button
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -37,10 +40,8 @@ import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,7 +58,6 @@ import androidx.compose.ui.unit.sp
 import com.krish.subextractor.engine.AttachmentInfo
 import com.krish.subextractor.engine.EngineStatus
 import com.krish.subextractor.engine.Identification
-import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
 import com.krish.subextractor.LinkAction
 import com.krish.subextractor.core.LinkFile

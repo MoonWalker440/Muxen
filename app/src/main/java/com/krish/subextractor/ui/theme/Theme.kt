@@ -71,27 +71,33 @@ object Status {
     val Online = Color(0xFF29B6F6)
 }
 
-/** The highlight color of the AMOLED theme. */
+/** The highlight colors the AMOLED theme can take. */
+enum class AccentColor(val label: String) { Amber("Amber"), Cyan("Cyan"), Green("Green"), Blue("Blue") }
+
 object Accent {
-    var cyan by mutableStateOf(false)
+    var chosen by mutableStateOf(AccentColor.Amber)
+        private set
 
     fun load(context: Context) {
-        cyan = context.getSharedPreferences("settings", 0).getBoolean("cyanAccent", false)
+        val prefs = context.getSharedPreferences("settings", 0)
+        // Version 2.9 only had a cyan switch.
+        val fallback = if (prefs.getBoolean("cyanAccent", false)) AccentColor.Cyan else AccentColor.Amber
+        chosen = AccentColor.entries.firstOrNull { it.name == prefs.getString("accent", null) } ?: fallback
     }
 
-    fun set(context: Context, value: Boolean) {
-        cyan = value
-        context.getSharedPreferences("settings", 0).edit().putBoolean("cyanAccent", value).apply()
+    fun set(context: Context, value: AccentColor) {
+        chosen = value
+        context.getSharedPreferences("settings", 0).edit().putString("accent", value.name).apply()
     }
 }
 
-private fun amoled(accent: Color, container: Color, onContainer: Color) = darkColorScheme(
+private fun amoled(accent: Color, container: Color, onContainer: Color, onAccent: Color = Color.Black) = darkColorScheme(
     primary = accent,
-    onPrimary = Color.Black,
+    onPrimary = onAccent,
     primaryContainer = container,
     onPrimaryContainer = onContainer,
     secondary = accent,
-    onSecondary = Color.Black,
+    onSecondary = onAccent,
     secondaryContainer = container,
     onSecondaryContainer = onContainer,
     tertiary = Status.Online,
@@ -118,6 +124,8 @@ private fun amoled(accent: Color, container: Color, onContainer: Color) = darkCo
 
 private val AmberAmoled = amoled(Color(0xFFFFC107), Color(0xFF3A2C00), Color(0xFFFFE08A))
 private val CyanAmoled = amoled(Color(0xFF00E5FF), Color(0xFF00363D), Color(0xFFB2F5FF))
+private val GreenAmoled = amoled(Color(0xFF4CAF6D), Color(0xFF0F3320), Color(0xFFBDEFCB))
+private val BlueAmoled = amoled(Color(0xFF9FB4FF), Color(0xFF1F2F66), Color(0xFFDCE3FF), Color(0xFF0B1A4D))
 
 private val LightColors = lightColorScheme(
     primary = Color(0xFF9B4500),
@@ -186,7 +194,12 @@ fun MuxenTheme(themeMode: ThemeMode, content: @Composable () -> Unit) {
         ThemeMode.System -> if (systemDark) DarkColors else LightColors
         ThemeMode.Light -> LightColors
         ThemeMode.Dark -> DarkColors
-        ThemeMode.Black -> if (Accent.cyan) CyanAmoled else AmberAmoled
+        ThemeMode.Black -> when (Accent.chosen) {
+            AccentColor.Amber -> AmberAmoled
+            AccentColor.Cyan -> CyanAmoled
+            AccentColor.Green -> GreenAmoled
+            AccentColor.Blue -> BlueAmoled
+        }
     }
     val dark = colors !== LightColors
     val view = LocalView.current

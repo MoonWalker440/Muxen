@@ -2,6 +2,7 @@
 // The Tools and Presets tabs, tool search, the side menu and the running-job strip.
 package com.krish.subextractor
 
+import com.krish.subextractor.ui.components.OutlinedButton
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -11,6 +12,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,7 +41,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.NavigationDrawerItem
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -64,6 +66,7 @@ import com.krish.subextractor.core.needsInternet
 import com.krish.subextractor.job.JobManager
 import com.krish.subextractor.job.JobStatus
 import com.krish.subextractor.ui.theme.Accent
+import com.krish.subextractor.ui.theme.AccentColor
 import com.krish.subextractor.ui.theme.Status
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -252,6 +255,7 @@ fun PresetsScreen() {
 }
 
 /** Shortcuts only; the tools themselves live on their own tab. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppDrawer(open: Boolean, onPurge: () -> Unit, onSettings: () -> Unit, onAbout: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
@@ -289,9 +293,10 @@ fun AppDrawer(open: Boolean, onPurge: () -> Unit, onSettings: () -> Unit, onAbou
                 Text("Temporary files: $size", modifier = Modifier.weight(1f))
                 TextButton(onClick = { onPurge(); purged++ }) { Text("Clear") }
             }
-            Row(Modifier.padding(horizontal = 28.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = !Accent.cyan, onClick = { Accent.set(context, false) }, label = { Text("Amber") })
-                FilterChip(selected = Accent.cyan, onClick = { Accent.set(context, true) }, label = { Text("Cyan") })
+            FlowRow(Modifier.padding(horizontal = 28.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AccentColor.entries.forEach {
+                    FilterChip(selected = Accent.chosen == it, onClick = { Accent.set(context, it) }, label = { Text(it.label) })
+                }
             }
             Text(
                 "Accent for the AMOLED theme", style = MaterialTheme.typography.bodySmall,

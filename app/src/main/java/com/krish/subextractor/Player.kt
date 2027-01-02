@@ -2,6 +2,7 @@
 // A small preview player for files and links, with its own subtitle line.
 package com.krish.subextractor
 
+import com.krish.subextractor.ui.components.FilledTonalButton
 import android.net.Uri
 import android.widget.VideoView
 import androidx.compose.foundation.background
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text

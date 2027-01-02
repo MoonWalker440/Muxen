@@ -3,8 +3,8 @@
 
 package com.krish.subextractor.ui.components
 
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Button
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.krish.subextractor.R
 import androidx.compose.material.icons.rounded.Settings
@@ -79,7 +79,10 @@ val LocalBottomDockInset = androidx.compose.runtime.staticCompositionLocalOf { 8
 
 @Composable
 fun AppBackground(content: @Composable BoxScope.() -> Unit) {
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), content = content)
+    // Text and icons placed straight on the background would otherwise be drawn black.
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), content = content)
+    }
 }
 
 /** Opens Settings from a screen header; null where there is no way there. */
