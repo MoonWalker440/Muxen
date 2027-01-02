@@ -6,7 +6,25 @@ package com.krish.subextractor.ui
 import com.krish.subextractor.BatchDialog
 import com.krish.subextractor.EditorDialog
 import com.krish.subextractor.PlayerDialog
-import com.krish.subextractor.TasksDialog
+import com.krish.subextractor.TasksScreen
+import com.krish.subextractor.ToolsScreen
+import com.krish.subextractor.ToolsPlace
+import com.krish.subextractor.PresetsScreen
+import com.krish.subextractor.SearchDialog
+import com.krish.subextractor.AppDrawer
+import com.krish.subextractor.RunningStrip
+import com.krish.subextractor.Job
+import com.krish.subextractor.Jobs
+import com.krish.subextractor.ui.theme.Accent
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.Checklist
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import com.krish.subextractor.StudioDialogs
 import com.krish.subextractor.PairDialog
 import com.krish.subextractor.ToolJobs
@@ -22,7 +40,6 @@ import androidx.compose.foundation.layout.navigationBars
 import com.krish.subextractor.ui.components.LocalOpenSettings
 import com.krish.subextractor.ui.theme.MuxenTheme
 import androidx.activity.compose.BackHandler
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Subtitles
 import com.krish.subextractor.AboutScreen
@@ -31,7 +48,6 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import com.krish.subextractor.HistoryScreen
 import com.krish.subextractor.SubtitleScreen
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -124,19 +140,23 @@ private data class PickerRequest(
 
 private fun destinationIcon(destination: AppDestination): ImageVector = when (destination) {
     AppDestination.Home -> Icons.Rounded.Home
+    AppDestination.Tools -> Icons.Rounded.Build
+    AppDestination.Tasks -> Icons.Rounded.Checklist
+    AppDestination.Presets -> Icons.Rounded.Bookmarks
     AppDestination.Subtitles -> Icons.Rounded.Subtitles
     AppDestination.Lab -> Icons.Rounded.Tune
     AppDestination.Inspect -> Icons.Rounded.Search
-    AppDestination.History -> Icons.Rounded.History
     AppDestination.Settings -> Icons.Rounded.Settings
     AppDestination.About -> Icons.Rounded.Info
 }
 
-private val TABS = AppDestination.entries.filter { it.isTab }
+private val TABS = AppDestination.entries.filter { it.inBar }
 
 @Composable
 fun MkvAppRoot(viewModel: AppViewModel) {
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    remember { Accent.also { it.load(context) } }
     MuxenTheme(themeMode) { AppShell(viewModel) }
 }
 
@@ -345,7 +365,8 @@ private fun AppShell(viewModel: AppViewModel) {
     EditorDialog()
     ToolsDialog(askNotifications = { askNotifications() })
     PlayerDialog()
-    TasksDialog()
+    var searching by remember { mutableStateOf(false) }
+    if (searching) SearchDialog(onClose = { searching = false })
     StudioDialogs()
     PairDialog()
 
@@ -362,6 +383,22 @@ private fun AppShell(viewModel: AppViewModel) {
     // Keeps scroll positions and open sections of each tab while another one is shown.
     val tabStates = rememberSaveableStateHolder()
 
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    ModalNavigationDrawer(
+        drawerState = drawer,
+        // No swipe to open; the menu button does that.
+        gesturesEnabled = drawer.isOpen,
+        drawerContent = {
+            AppDrawer(
+                open = drawer.isOpen,
+                onPurge = viewModel::clearCache,
+                onSettings = { viewModel.navigate(AppDestination.Settings) },
+                onAbout = { viewModel.navigate(AppDestination.About) },
+                onClose = { scope.launch { drawer.close() } },
+            )
+        },
+    ) {
     Box(modifier = Modifier.fillMaxSize()) {
         AppBackground {
             CompositionLocalProvider(LocalOpenSettings provides { viewModel.navigate(AppDestination.Settings) }) {
@@ -369,7 +406,29 @@ private fun AppShell(viewModel: AppViewModel) {
                     Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.navigationBars)) {
                         tabStates.SaveableStateProvider(tab.name) {
                             when (tab) {
-                                AppDestination.Home -> HomeScreen(onOpen = viewModel::navigate, onPasteLink = Links::show, onBatch = Batch::show, onTools = ToolJobs::show)
+                                AppDestination.Home -> HomeScreen(
+                                    onMenu = { scope.launch { drawer.open() } },
+                                    onSearch = { searching = true },
+                                    onHub = { hub ->
+                                        ToolsPlace.hub = hub
+                                        scope.launch { ToolsPlace.list.scrollToItem(0) }
+                                        viewModel.navigate(AppDestination.Tools)
+                                    },
+                                    onPasteLink = Links::show,
+                                    onBatch = Batch::show,
+                                    onInspect = viewModel::inspectUri,
+                                    onMux = { uri ->
+                                        viewModel.addMuxSources(listOf(uri))
+                                        viewModel.navigate(AppDestination.Lab)
+                                    },
+                                    onSubtitles = { uri, name ->
+                                        Jobs.list.update { it + Job(System.currentTimeMillis(), uri, name) }
+                                        viewModel.navigate(AppDestination.Subtitles)
+                                    },
+                                )
+                                AppDestination.Tools -> ToolsScreen()
+                                AppDestination.Tasks -> TasksScreen()
+                                AppDestination.Presets -> PresetsScreen()
                                 AppDestination.Lab -> LabRoute(
                                     viewModel = viewModel,
                                     onShowLog = { hiddenLiveJobId = null },
@@ -425,15 +484,16 @@ private fun AppShell(viewModel: AppViewModel) {
                                     },
                                 )
                                 AppDestination.Subtitles -> SubtitleScreen()
-                                AppDestination.History -> HistoryScreen()
                                 else -> Unit
                             }
                         }
                     }
+                    if (tab != AppDestination.Tasks) RunningStrip { viewModel.navigate(AppDestination.Tasks) }
                     NavigationBar {
                         TABS.forEach { item ->
                             NavigationBarItem(
-                                selected = item == tab,
+                                // Mux, Inspect and Subtitles are opened from Home, so Home stays lit.
+                                selected = item == if (tab.inBar) tab else AppDestination.Home,
                                 onClick = { viewModel.navigate(item) },
                                 icon = { Icon(destinationIcon(item), contentDescription = null) },
                                 label = { Text(item.label, maxLines = 1) },
@@ -477,6 +537,8 @@ private fun AppShell(viewModel: AppViewModel) {
                 .navigationBarsPadding()
                 .padding(start = 16.dp, end = 16.dp, bottom = 88.dp),
         )
+
+        BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
 
         val liveJobId = runningJobId
         if (liveJobId != null && liveJobId != hiddenLiveJobId) {
@@ -549,6 +611,7 @@ private fun AppShell(viewModel: AppViewModel) {
                 },
             )
         }
+    }
     }
 }
 

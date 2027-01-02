@@ -68,7 +68,7 @@ fun HistoryScreen() {
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
             ScreenHeader(
-                "History",
+                "Finished",
                 modifier = Modifier.padding(horizontal = ScreenHorizontalPadding, vertical = 12.dp),
                 actions = { if (!empty) TextButton(onClick = { clear = true }) { Text("Clear") } },
             )

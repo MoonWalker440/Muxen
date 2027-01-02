@@ -3,16 +3,19 @@
 
 package com.krish.subextractor.ui
 
-/** The first five are bottom bar tabs; Settings and About open on top of them. */
+/** [Home] to [Inspect] share the screen with the bottom bar; Settings and About open on top of it. */
 enum class AppDestination(val label: String) {
     Home("Home"),
-    Subtitles("Subs"),
+    Tools("Tools"),
+    Tasks("Tasks"),
+    Presets("Presets"),
+    Subtitles("Subtitles"),
     Lab("Mux"),
     Inspect("Inspect"),
-    History("History"),
     Settings("Settings"),
     About("About"),
     ;
 
-    val isTab: Boolean get() = ordinal <= History.ordinal
+    val isTab: Boolean get() = ordinal <= Inspect.ordinal
+    val inBar: Boolean get() = ordinal <= Presets.ordinal
 }

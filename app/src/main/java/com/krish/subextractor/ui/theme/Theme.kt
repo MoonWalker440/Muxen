@@ -4,6 +4,7 @@
 package com.krish.subextractor.ui.theme
 
 import android.app.Activity
+import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -11,6 +12,9 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.Font
@@ -60,17 +64,60 @@ private val DarkColors = darkColorScheme(
     surfaceContainerHighest = Color(0xFF363532),
 )
 
-private val AmoledColors = DarkColors.copy(
+/** Status colors used by the tool badges. */
+object Status {
+    val Fast = Color(0xFF4CAF50)
+    val Heavy = Color(0xFFFF7043)
+    val Online = Color(0xFF29B6F6)
+}
+
+/** The highlight color of the AMOLED theme. */
+object Accent {
+    var cyan by mutableStateOf(false)
+
+    fun load(context: Context) {
+        cyan = context.getSharedPreferences("settings", 0).getBoolean("cyanAccent", false)
+    }
+
+    fun set(context: Context, value: Boolean) {
+        cyan = value
+        context.getSharedPreferences("settings", 0).edit().putBoolean("cyanAccent", value).apply()
+    }
+}
+
+private fun amoled(accent: Color, container: Color, onContainer: Color) = darkColorScheme(
+    primary = accent,
+    onPrimary = Color.Black,
+    primaryContainer = container,
+    onPrimaryContainer = onContainer,
+    secondary = accent,
+    onSecondary = Color.Black,
+    secondaryContainer = container,
+    onSecondaryContainer = onContainer,
+    tertiary = Status.Online,
+    onTertiary = Color.Black,
+    tertiaryContainer = Color(0xFF07293A),
+    onTertiaryContainer = Color(0xFFCDEBFB),
     background = Color.Black,
+    onBackground = Color.White,
     surface = Color.Black,
+    onSurface = Color.White,
+    surfaceVariant = Color(0xFF1A1A1A),
+    onSurfaceVariant = Color(0xFF9E9E9E),
+    surfaceTint = accent,
+    surfaceBright = Color(0xFF2A2A2A),
     surfaceDim = Color.Black,
-    surfaceBright = Color(0xFF2A2927),
     surfaceContainerLowest = Color.Black,
-    surfaceContainerLow = Color(0xFF090908),
-    surfaceContainer = Color(0xFF0E0E0D),
-    surfaceContainerHigh = Color(0xFF171715),
-    surfaceContainerHighest = Color(0xFF222120),
+    surfaceContainerLow = Color(0xFF0B0B0B),
+    surfaceContainer = Color(0xFF121212),
+    surfaceContainerHigh = Color(0xFF171717),
+    surfaceContainerHighest = Color(0xFF202020),
+    outline = Color(0xFF5C5C5C),
+    outlineVariant = Color(0xFF242424),
 )
+
+private val AmberAmoled = amoled(Color(0xFFFFC107), Color(0xFF3A2C00), Color(0xFFFFE08A))
+private val CyanAmoled = amoled(Color(0xFF00E5FF), Color(0xFF00363D), Color(0xFFB2F5FF))
 
 private val LightColors = lightColorScheme(
     primary = Color(0xFF9B4500),
@@ -139,7 +186,7 @@ fun MuxenTheme(themeMode: ThemeMode, content: @Composable () -> Unit) {
         ThemeMode.System -> if (systemDark) DarkColors else LightColors
         ThemeMode.Light -> LightColors
         ThemeMode.Dark -> DarkColors
-        ThemeMode.Black -> AmoledColors
+        ThemeMode.Black -> if (Accent.cyan) CyanAmoled else AmberAmoled
     }
     val dark = colors !== LightColors
     val view = LocalView.current

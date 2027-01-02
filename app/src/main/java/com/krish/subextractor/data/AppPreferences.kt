@@ -14,8 +14,8 @@ class AppPreferences(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("mkv_prefs", Context.MODE_PRIVATE)
 
     var themeMode: ThemeMode
-        get() = runCatching { ThemeMode.valueOf(prefs.getString(KEY_THEME, ThemeMode.Dark.name) ?: ThemeMode.Dark.name) }
-            .getOrDefault(ThemeMode.Dark)
+        get() = runCatching { ThemeMode.valueOf(prefs.getString(KEY_THEME, ThemeMode.Black.name) ?: ThemeMode.Black.name) }
+            .getOrDefault(ThemeMode.Black)
         set(value) = prefs.edit().putString(KEY_THEME, value.name).apply()
 
     var notificationsEnabled: Boolean

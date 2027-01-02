@@ -25,6 +25,7 @@ import com.krish.subextractor.core.FrameClock
 import com.krish.subextractor.core.leadInUs
 import com.krish.subextractor.core.showFromUs
 import com.krish.subextractor.core.upscaleSize
+import com.krish.subextractor.core.maxQuantizer
 import com.krish.subextractor.core.videoBitrate
 import com.krish.subextractor.core.Zone
 import com.krish.subextractor.core.zonePercent
@@ -342,6 +343,10 @@ fun encodeFiltered(
         )
         fun output(profile: Boolean) = MediaFormat.createVideoFormat(settings.mime, outWidth, outHeight).apply {
             if (profile) hurry()
+            // Only for quality by choice: a typed bit rate is kept as typed.
+            if (profile && Build.VERSION.SDK_INT >= 31 && settings.bitrate <= 0) {
+                maxQuantizer(settings.quality)?.let { setInteger(MediaFormat.KEY_VIDEO_QP_MAX, it) }
+            }
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_FRAME_RATE, rate)
             // Fewer full frames leave more of the bit rate for detail.

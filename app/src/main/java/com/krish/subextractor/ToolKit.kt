@@ -169,7 +169,23 @@ object ToolJobs {
     @Volatile var stop = false
     var pending: Triple<Tool, Map<String, String>, Map<String, List<Uri>>>? = null
 
-    fun show() = state.update { it.copy(open = true, tool = null) }
+    /** A file picked on the Home screen, waiting for the tool page that opens next. */
+    private var picked: Pair<Uri, Boolean>? = null
+
+    fun openWith(id: String, uri: Uri, subtitle: Boolean) {
+        picked = uri to subtitle
+        openTool(id)
+    }
+
+    /** The field the picked file belongs in: a subtitle field for a subtitle, otherwise the first file field. */
+    fun takeFile(tool: Tool): Pair<String, Uri>? {
+        val (uri, subtitle) = picked ?: return null
+        picked = null
+        val fields = tool.fields.filter { it.kind == Kind.FILE || it.kind == Kind.FILES }
+        val field = fields.firstOrNull { subtitle && it.key.startsWith("sub") } ?: fields.firstOrNull() ?: return null
+        return field.key to uri
+    }
+
     fun openTool(id: String) {
         state.update { it.copy(open = true) }
         choose(id)

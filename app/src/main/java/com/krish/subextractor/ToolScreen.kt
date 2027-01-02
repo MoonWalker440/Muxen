@@ -53,11 +53,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import com.krish.subextractor.core.advancedKeys
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** Saved sets of choices, per tool. */
-private object Presets {
+internal object Presets {
     private fun prefs(context: Context) = context.getSharedPreferences("presets", 0)
 
     fun load(context: Context, tool: String): Map<String, Map<String, String>> = runCatching {
@@ -82,119 +83,14 @@ private object Presets {
 /** Keys and tokens stay out of presets. */
 private fun remembered(field: Field) = field.kind != Kind.FILE && field.kind != Kind.FILES && field.key != "key"
 
+/** One tool's page, opened over whichever tab it was chosen from. */
 @Composable
 fun ToolsDialog(askNotifications: () -> Unit) {
     val state by ToolJobs.state.collectAsState()
-    if (!state.open) return
     val tool = TOOLS.firstOrNull { it.id == state.tool }
-    FullPage(
-        tool?.title ?: "All tools",
-        onClose = ToolJobs::hide,
-        onBack = if (tool != null) ({ ToolJobs.choose(null) }) else null,
-    ) {
-        BoxWithConstraints {
-            if (maxWidth >= 600.dp) {
-                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    Column(Modifier.weight(0.42f)) { ToolList(state) }
-                    Column(Modifier.weight(0.58f)) {
-                        if (tool != null) key(tool.id) { ToolPage(tool, state, askNotifications) }
-                        else Text("Choose a tool on the left.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            } else {
-                Column {
-                    if (tool == null) ToolList(state) else key(tool.id) { ToolPage(tool, state, askNotifications) }
-                }
-            }
-        }
-    }
-}
-
-/** Kept outside the screen, so the list is where you left it when you come back from a tool. */
-private object ListPlace {
-    var query by mutableStateOf("")
-    val scroll = ScrollState(0)
-}
-
-@Composable
-private fun ToolList(state: ToolState) {
-    val context = LocalContext.current
-    val favourites by Favourites.ids.collectAsState()
-    var folder by remember { mutableStateOf(SaveFolder.name(context)) }
-    LaunchedEffect(Unit) { Favourites.load(context) }
-    fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
-    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            runCatching { SaveFolder.choose(context, uri) }.onFailure { toast("This folder cannot be used") }
-            folder = SaveFolder.name(context)
-        }
-    }
-    val backUp = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) toast(runCatching { Backup.write(context, uri); "Settings saved" }.getOrElse { it.message ?: "Could not save" })
-    }
-    val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) toast(runCatching { Backup.read(context, uri); "Settings restored" }.getOrElse { "Could not restore this file" })
-    }
-
-    OutlinedTextField(
-        ListPlace.query,
-        { ListPlace.query = it },
-        label = { Text("Search tools") },
-        singleLine = true,
-        trailingIcon = if (ListPlace.query.isEmpty()) null else ({ TextButton(onClick = { ListPlace.query = "" }) { Text("✕") } }),
-        modifier = Modifier.fillMaxWidth(),
-    )
-    val words = ListPlace.query.trim().split(' ').filter { it.isNotEmpty() }
-    val shown = TOOLS.filterNot { it.hidden }.filter { tool -> words.all { "${tool.title} ${tool.line} ${tool.group}".contains(it, ignoreCase = true) } }
-
-    Column(Modifier.verticalScroll(ListPlace.scroll).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val pinned = shown.filter { it.id in favourites }.map { "Favourites" to it }
-        val rest = shown.filter { it.id !in favourites }.map { it.group to it }
-        (pinned + rest).groupBy({ it.first }, { it.second }).forEach { (group, tools) ->
-            Text(group, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp))
-            tools.forEach { tool ->
-                Surface(
-                    onClick = { ToolJobs.choose(tool.id) },
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(Modifier.padding(start = 16.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(tool.title, style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                if (state.running == tool.id) "Running…" else tool.line,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        IconButton(onClick = { Favourites.toggle(context, tool.id) }) {
-                            Icon(
-                                if (tool.id in favourites) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                                contentDescription = if (tool.id in favourites) "Remove from favourites" else "Add to favourites",
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        if (shown.isEmpty()) Text("No tool matches.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-        Text("Saving and backup", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp))
-        Text("Results are saved to: $folder")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { pickFolder.launch(null) }) { Text("Change folder") }
-            TextButton(onClick = {
-                SaveFolder.reset(context)
-                folder = SaveFolder.name(context)
-            }) { Text("Use default") }
-        }
-        NotifySettings()
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { backUp.launch("muxen-settings.json") }) { Text("Back up settings") }
-            OutlinedButton(onClick = { restore.launch(arrayOf("*/*")) }) { Text("Restore") }
-        }
+    if (!state.open || tool == null) return
+    FullPage(tool.title, onClose = ToolJobs::hide) {
+        Column { key(tool.id) { ToolPage(tool, state, askNotifications) } }
     }
 }
 
@@ -209,7 +105,19 @@ private fun ToolPage(tool: Tool, state: ToolState, askNotifications: () -> Unit)
             if (tool.id == "glossary") put("names", context.getSharedPreferences("settings", 0).getString("glossary", "")!!)
         }
     }
-    val files = remember { mutableStateMapOf<String, List<Uri>>() }
+    val files = remember {
+        mutableStateMapOf<String, List<Uri>>().apply {
+            ToolJobs.takeFile(tool)?.let { (key, uri) -> put(key, listOf(uri)) }
+        }
+    }
+    var advanced by remember { mutableStateOf(false) }
+    val folded = remember {
+        advancedKeys(
+            tool.fields.map { it.key },
+            tool.fields.filter { it.kind == Kind.FILE || it.kind == Kind.FILES }.map { it.key }.toSet(),
+            tool.fields.mapNotNull { field -> field.showIf?.let { field.key to it } }.toMap(),
+        )
+    }
     var presets by remember { mutableStateOf(Presets.load(context, tool.id)) }
     var presetName by remember { mutableStateOf("") }
 
@@ -243,9 +151,8 @@ private fun ToolPage(tool: Tool, state: ToolState, askNotifications: () -> Unit)
                 }
             }
         }
-        tool.fields.forEach { field ->
-            if (field.showIf == null || values[field.showIf] == "true") FieldInput(field, values, files)
-        }
+        fun visible(field: Field) = field.showIf == null || values[field.showIf] == "true"
+        tool.fields.filter { it.key !in folded }.forEach { if (visible(it)) FieldInput(it, values, files) }
         val ready = tool.fields.all {
             it.optional || when (it.kind) {
                 Kind.FILE, Kind.FILES -> !files[it.key].isNullOrEmpty()
@@ -263,6 +170,13 @@ private fun ToolPage(tool: Tool, state: ToolState, askNotifications: () -> Unit)
             enabled = ready && state.running == null,
             modifier = Modifier.fillMaxWidth(),
         ) { Text(if (state.running != null && state.running != tool.id) "Another tool is running" else tool.button) }
+
+        if (folded.isNotEmpty()) {
+            OutlinedButton(onClick = { advanced = !advanced }, modifier = Modifier.fillMaxWidth()) {
+                Text("Advanced (${folded.size} options) " + if (advanced) "▴" else "▾")
+            }
+            if (advanced) tool.fields.filter { it.key in folded }.forEach { if (visible(it)) FieldInput(it, values, files) }
+        }
 
         if (state.running == tool.id) {
             val fraction = state.fraction

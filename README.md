@@ -140,6 +140,7 @@ Your media is processed right on your device, bringing powerful media engineerin
 - **Subtitles:** speech to text and AI proofreading (your own API key), DVD VobSub reading, translation memory, side-by-side editor, sign extraction, SRT / ASS / VTT / TTML conversion, font shrinking
 - **Video:** exact-frame trim, HDR to SDR, rotate and flip, season intro and logo removal, GIF and clip maker
 - **Upscaling:** 1440p and 2160p output with sharpening (it resizes, it does not invent detail)
+- **Four tabs:** Home, Tools, Tasks and Presets, with search, six tool groups and one-tap actions for a chosen file
 - **Remux from a link:** drop or add tracks without storing the source first; mirror links and custom headers
 - **Release work:** retime subtitles across releases, drift finder, subtitle compare, release checker, upgrade check, season loudness
 - **Delivery:** device profiles, quality zones, size estimate, Telegram splitting (2 GB with your own Bot API server)

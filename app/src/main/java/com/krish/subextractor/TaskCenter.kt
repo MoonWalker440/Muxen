@@ -11,6 +11,7 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -18,6 +19,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,6 +29,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -54,7 +61,6 @@ data class TaskRecord(
 /** Finished jobs, newest first. */
 object TaskLog {
     val list = MutableStateFlow<List<TaskRecord>>(emptyList())
-    val open = MutableStateFlow(false)
     private var loaded = false
     private var lastId = 0L
 
@@ -62,10 +68,6 @@ object TaskLog {
     private val retries = HashMap<Long, (Context) -> Unit>()
 
     private fun file(context: Context) = File(context.filesDir, "tasks.json")
-
-    fun show() {
-        open.value = true
-    }
 
     @Synchronized
     fun load(context: Context) {
@@ -146,7 +148,6 @@ object TaskLog {
         }
         ToolJobs.openTool(tool.id)
         ToolJobs.start(context, tool, record.values, record.files.mapValues { entry -> entry.value.map { android.net.Uri.parse(it) } })
-        open.value = false
     }
 }
 
@@ -194,21 +195,31 @@ private fun TaskCard(title: String, message: String, failed: Boolean = false, fr
     }
 }
 
+/** The Tasks tab: what is running now, and everything that has finished. */
 @Composable
-private fun Heading(text: String) {
-    Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+fun TasksScreen() {
+    var history by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            listOf("Running", "History").forEachIndexed { i, label ->
+                SegmentedButton(
+                    selected = history == (i == 1),
+                    onClick = { history = i == 1 },
+                    shape = SegmentedButtonDefaults.itemShape(i, 2),
+                ) { Text(label) }
+            }
+        }
+        if (history) HistoryScreen() else RunningTasks()
+    }
 }
 
 @Composable
-fun TasksDialog() {
-    val open by TaskLog.open.collectAsState()
-    if (!open) return
+private fun RunningTasks() {
     val context = LocalContext.current
     LaunchedEffect(Unit) {
         TaskLog.load(context)
         Queue.load(context)
     }
-    val records by TaskLog.list.collectAsState()
     val tool by ToolJobs.state.collectAsState()
     val queue by Queue.items.collectAsState()
     val extracting by Jobs.list.collectAsState()
@@ -217,68 +228,52 @@ fun TasksDialog() {
     val translateRunning by SubFiles.running.collectAsState()
     val mux by JobManager.status.collectAsState()
 
-    FullPage("Tasks", onClose = { TaskLog.open.value = false }) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { ErrorReport.copy(context) }) { Text("Copy error report") }
-                if (records.isNotEmpty()) TextButton(onClick = { TaskLog.clear(context) }) { Text("Clear history") }
-            }
-            Heading("Now")
-            var any = false
-            TOOLS.firstOrNull { it.id == tool.running }?.let {
-                any = true
-                TaskCard(it.title, tool.status, fraction = tool.fraction, running = true) {
-                    TextButton(onClick = ToolJobs::cancel) { Text("Cancel") }
-                }
-            }
-            (mux as? JobStatus.Running)?.let {
-                any = true
-                TaskCard(it.title, it.detail, fraction = it.progress, running = true) {
-                    TextButton(onClick = JobManager::cancel) { Text("Cancel") }
-                }
-            }
-            if (extractRunning) {
-                extracting.filterNot { it.done }.forEach {
-                    any = true
-                    TaskCard(it.name, it.status, fraction = it.progress, running = it.active)
-                }
-            }
-            if (translateRunning) {
-                translating.filterNot { it.done }.forEach {
-                    any = true
-                    TaskCard(it.name, it.status, fraction = it.progress, running = it.progress > 0f)
-                }
-            }
-            queue.filter { it.status != ItemStatus.DONE }.forEach { item ->
-                any = true
-                TaskCard(
-                    item.name, item.text, failed = item.status == ItemStatus.FAILED,
-                    fraction = item.progress, running = item.status == ItemStatus.RUNNING,
-                ) {
-                    when (item.status) {
-                        ItemStatus.RUNNING, ItemStatus.WAITING -> TextButton(onClick = { Queue.pause(context, item.id) }) { Text("Pause") }
-                        ItemStatus.PAUSED -> TextButton(onClick = { Queue.resume(context, item.id) }) { Text("Resume") }
-                        ItemStatus.FAILED -> TextButton(onClick = { Queue.resume(context, item.id) }) { Text("Retry") }
-                        ItemStatus.READY -> TextButton(onClick = {
-                            Queue.open(context, item.id)
-                            TaskLog.open.value = false
-                        }) { Text("Open") }
-                        ItemStatus.DONE -> Unit
-                    }
-                    TextButton(onClick = { Queue.remove(context, item.id) }) { Text("Remove") }
-                }
-            }
-            if (!any) Text("Nothing is running.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-            Heading("Finished")
-            records.forEach { record ->
-                val when_ = DateUtils.getRelativeTimeSpanString(record.time).toString()
-                TaskCard(record.title, "$when_ · ${record.message}", failed = !record.ok) {
-                    if (TaskLog.canRetry(record)) {
-                        TextButton(onClick = { TaskLog.retry(context, record) }) { Text(if (record.ok) "Run again" else "Retry") }
-                    }
-                }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        var any = false
+        TOOLS.firstOrNull { it.id == tool.running }?.let {
+            any = true
+            TaskCard(it.title, tool.status, fraction = tool.fraction, running = true) {
+                TextButton(onClick = ToolJobs::cancel) { Text("Cancel") }
             }
         }
+        (mux as? JobStatus.Running)?.let {
+            any = true
+            TaskCard(it.title, it.detail, fraction = it.progress, running = true) {
+                TextButton(onClick = JobManager::cancel) { Text("Cancel") }
+            }
+        }
+        if (extractRunning) {
+            extracting.filterNot { it.done }.forEach {
+                any = true
+                TaskCard(it.name, it.status, fraction = it.progress, running = it.active)
+            }
+        }
+        if (translateRunning) {
+            translating.filterNot { it.done }.forEach {
+                any = true
+                TaskCard(it.name, it.status, fraction = it.progress, running = it.progress > 0f)
+            }
+        }
+        queue.filter { it.status != ItemStatus.DONE }.forEach { item ->
+            any = true
+            TaskCard(
+                item.name, item.text, failed = item.status == ItemStatus.FAILED,
+                fraction = item.progress, running = item.status == ItemStatus.RUNNING,
+            ) {
+                when (item.status) {
+                    ItemStatus.RUNNING, ItemStatus.WAITING -> TextButton(onClick = { Queue.pause(context, item.id) }) { Text("Pause") }
+                    ItemStatus.PAUSED -> TextButton(onClick = { Queue.resume(context, item.id) }) { Text("Resume") }
+                    ItemStatus.FAILED -> TextButton(onClick = { Queue.resume(context, item.id) }) { Text("Retry") }
+                    ItemStatus.READY -> TextButton(onClick = { Queue.open(context, item.id) }) { Text("Open") }
+                    ItemStatus.DONE -> Unit
+                }
+                TextButton(onClick = { Queue.remove(context, item.id) }) { Text("Remove") }
+            }
+        }
+        if (!any) Text("Nothing is running.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedButton(onClick = { ErrorReport.copy(context) }) { Text("Copy error report") }
     }
 }

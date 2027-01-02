@@ -314,6 +314,11 @@ fun videoBitrate(width: Int, height: Int, fps: Int, quality: Int, efficient: Boo
     if (videoRate <= 0) return standard.toInt()
     val source = videoRate * areaShare
     val wanted = source * (quality / 60.0) * if (efficient) 0.5 else 0.75
-    // The floor protects thin sources, but the result never grows past the source.
-    return minOf(wanted.coerceIn(standard * 0.5, standard * 1.8), source * 0.9).toInt()
+    // A phone encoder needs more bits than the source had to keep the same picture. Up to "balanced" the
+    // result stays below the source; higher qualities may grow, to 2.5 times it at 90.
+    val ceiling = 0.9 + ((quality - 60).coerceAtLeast(0) / 30.0) * 1.6
+    return minOf(wanted.coerceIn(standard * 0.5, standard * 1.8), source * ceiling).toInt()
 }
+
+/** The coarsest step a high quality encode may use, which is what stops blocks in flat areas. Null: no limit. */
+fun maxQuantizer(quality: Int): Int? = if (quality < 75) null else (36 - (quality - 75) * 2 / 5).coerceAtLeast(26)
