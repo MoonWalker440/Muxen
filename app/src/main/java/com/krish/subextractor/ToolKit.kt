@@ -137,7 +137,7 @@ class ToolRun(
             report(fraction, "$label: $text")
         }
 
-    fun clean() {
+    fun discard() {
         work.deleteRecursively()
     }
 

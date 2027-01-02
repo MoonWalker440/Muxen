@@ -144,7 +144,7 @@ fun workflowTool(steps: List<FlowStep>): Tool = Tool(
             throw IOException("Step ${i + 1}, ${tool.title}: ${e.message}\n\n$report", e)
         } finally {
             // Working copies of one step are not needed by the next.
-            child.clean()
+            child.discard()
         }
         if (cancelled()) throw IOException("Cancelled")
         report.append("${i + 1}. ${tool.title}\n").append(text.trim()).append("\n\n")
