@@ -121,9 +121,24 @@ class ToolRun(
 
     fun out(name: String): File = File(File(work, "out").apply { mkdirs() }, name)
 
+    /** What this run saved, as (name, address), for a following workflow step. */
+    val saved = ArrayList<Pair<String, Uri>>()
+
     fun publish(file: File, name: String = file.name): String {
         status("Saving $name")
-        return "${publishFile(context, file, name).place}/$name"
+        val done = publishFile(context, file, name)
+        saved.add(name to Uri.parse(done.uri))
+        return "${done.place}/$name"
+    }
+
+    /** A run of another tool inside this one, with its own working folder. */
+    fun child(values: Map<String, String>, files: Map<String, List<Uri>>, folder: String, label: String): ToolRun =
+        ToolRun(context, values, files, File(work, folder).apply { mkdirs() }, cancelled) { fraction, text ->
+            report(fraction, "$label: $text")
+        }
+
+    fun clean() {
+        work.deleteRecursively()
     }
 
     fun mkvmerge(vararg args: String) = mkvmerge(args.toList())
@@ -157,6 +172,8 @@ data class ToolState(
     val open: Boolean = false,
     val tool: String? = null,
     val running: String? = null,
+    /** The name of the running job. */
+    val title: String = "",
     val fraction: Float? = null,
     val status: String = "",
     val result: String = "",
@@ -201,7 +218,7 @@ object ToolJobs {
         stop = false
         Guard.paused.value = false
         pending = Triple(tool, values, files)
-        state.update { it.copy(running = tool.id, fraction = null, status = "Starting", result = "", failed = false, image = null) }
+        state.update { it.copy(running = tool.id, title = tool.title, fraction = null, status = "Starting", result = "", failed = false, image = null) }
         context.startForegroundService(Intent(context, ToolService::class.java))
     }
 

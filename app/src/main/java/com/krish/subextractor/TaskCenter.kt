@@ -137,6 +137,16 @@ object TaskLog {
     fun canRetry(record: TaskRecord) = record.tool != null || retries.containsKey(record.id)
 
     fun retry(context: Context, record: TaskRecord) {
+        if (record.tool == WORKFLOW_ID) {
+            val input = record.files["input"]?.firstOrNull()?.let(android.net.Uri::parse)
+            val link = record.values["link"].orEmpty()
+            val steps = Workflows.decode(record.values["steps"].orEmpty())
+            if ((input != null || link.isNotEmpty()) && steps.isNotEmpty() && ToolJobs.state.value.running == null) {
+                Workflows.load("", steps)
+                startWorkflow(context, steps, input, link)
+            }
+            return
+        }
         val tool = TOOLS.firstOrNull { it.id == record.tool }
         if (tool == null) {
             retries[record.id]?.invoke(context)
@@ -233,9 +243,9 @@ private fun RunningTasks() {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         var any = false
-        TOOLS.firstOrNull { it.id == tool.running }?.let {
+        if (tool.running != null) {
             any = true
-            TaskCard(it.title, tool.status, fraction = tool.fraction, running = true) {
+            TaskCard(tool.title, tool.status, fraction = tool.fraction, running = true) {
                 TextButton(onClick = ToolJobs::cancel) { Text("Cancel") }
             }
         }

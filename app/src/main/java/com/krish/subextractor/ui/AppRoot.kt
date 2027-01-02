@@ -3,6 +3,8 @@
 
 package com.krish.subextractor.ui
 
+import com.krish.subextractor.WorkflowDialog
+import com.krish.subextractor.WifiDropDialog
 import com.krish.subextractor.BatchDialog
 import com.krish.subextractor.EditorDialog
 import com.krish.subextractor.PlayerDialog
@@ -365,6 +367,9 @@ private fun AppShell(viewModel: AppViewModel) {
     LinkDialog(askNotifications = { askNotifications() })
     BatchDialog(askNotifications = { askNotifications() })
     EditorDialog()
+    WifiDropDialog()
+    // Before the tool page, so a tool opened from a workflow step sits on top of it.
+    WorkflowDialog(askNotifications = { askNotifications() })
     ToolsDialog(askNotifications = { askNotifications() })
     PlayerDialog()
     var searching by remember { mutableStateOf<String?>(null) }

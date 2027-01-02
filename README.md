@@ -124,6 +124,13 @@ Your media is processed right on your device, bringing powerful media engineerin
 
 ---
 
+### 🔁 Workflows and Wi-Fi drop
+- **Workflow builder:** chain tools (for example speech to subtitles → translate → mux → upload), starting from a file or a link, and save the chain.
+- **Second translation pass:** AI translations can be read again to fix names, pronouns and tense.
+- **Wi-Fi drop:** send files and links to the phone, or edit a subtitle, from a browser on the same network.
+
+---
+
 ### 🎚️ Studio tools
 - Track table for many files at once, and copying one file's track setup to a whole season
 - MP4 / MOV output with fast start, unencrypted Blu-ray playlist (MPLS) import

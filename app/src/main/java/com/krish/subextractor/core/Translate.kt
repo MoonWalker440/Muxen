@@ -111,6 +111,58 @@ fun translateWithContext(
     return Translated(lines.indices.map { out[it] ?: lines[it] }, failed)
 }
 
+/** Formatting a line must keep: ASS blocks and markup tags. */
+private val FORMATTING = Regex("""\{[^{}]*\}|<[^<>]*>|\\[Nnh]""")
+
+private fun formatting(line: String) = FORMATTING.findAll(line).map { it.value }.sorted().toList()
+
+/**
+ * A second reading of a finished draft, with the neighbouring lines and fixed names, to mend pronouns,
+ * honorifics and tense. A line keeps its draft when the reply is unclear, fails, or loses formatting.
+ */
+fun polishTranslation(
+    source: List<String>,
+    draft: List<String>,
+    target: String,
+    glossary: String,
+    ask: (String) -> String,
+    cancelled: () -> Boolean = { false },
+    sleep: (Long) -> Unit = { Thread.sleep(it) },
+    progress: (Int) -> Unit = {},
+    batch: Int = 20,
+): List<String> {
+    val out = draft.toMutableList()
+    var start = 0
+    while (start < source.size && !cancelled()) {
+        val end = minOf(start + batch, source.size)
+        val body = buildString {
+            for (i in maxOf(0, start - 3) until start) append("[CONTEXT]").append(out[i]).append("[/CONTEXT]\n")
+            for (i in start until end) {
+                append("[SOURCE_").append(i - start).append(']').append(source[i]).append("[/SOURCE_").append(i - start).append("]\n")
+                append("[TRANSLATE_").append(i - start).append(']').append(draft[i]).append("[/TRANSLATE_").append(i - start).append("]\n")
+            }
+        }
+        val names = if (glossary.isBlank()) "" else "Spell these names this way (original=wanted):\n${glossary.trim()}\n"
+        val prompt = """Below are video subtitles with a draft translation into $target.
+Improve the draft: fix pronouns, honorifics, tense and names so the lines agree with each other.
+Keep every tag such as {\an8}, <i> or \N exactly. Leave a good line as it is.
+Reply with all ${end - start} lines, numbered 0 to ${end - start - 1}, as [TRANSLATE_X]text[/TRANSLATE_X]. Add nothing else.
+$names
+$body"""
+        val reply = try {
+            parseReply(withRetry(cancelled, sleep) { ask(prompt) }, end - start)
+        } catch (e: TranslateError) {
+            emptyList()
+        }
+        reply.forEachIndexed { n, text ->
+            if (text != null && formatting(text) == formatting(draft[start + n])) out[start + n] = text
+        }
+        start = end
+        progress(end)
+    }
+    return out
+}
+
 /**
  * For services without context tags: sends several subtitles at once, one per line. A group
  * whose reply does not have the same number of lines is asked again one by one.

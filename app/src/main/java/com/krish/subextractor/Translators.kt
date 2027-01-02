@@ -1,5 +1,6 @@
 package com.krish.subextractor
 
+import com.krish.subextractor.core.polishTranslation
 import android.content.SharedPreferences
 import com.krish.subextractor.core.TranslateError
 import com.krish.subextractor.core.Translated
@@ -41,12 +42,14 @@ data class TranslateSettings(
     val baseUrl: String = DEFAULT_BASE_URL,
     /** Lines of "word=replacement", applied before translating. */
     val glossary: String = "",
+    /** A second reading of the AI draft. */
+    val polish: Boolean = false,
 ) {
     val targetName: String get() = TARGETS.firstOrNull { it.first == target }?.second ?: target
 
     fun save(prefs: SharedPreferences) = prefs.edit()
         .putString("target", target).putBoolean("ai", ai).putString("apiKey", key)
-        .putString("model", model).putString("baseUrl", baseUrl).apply()
+        .putString("model", model).putString("baseUrl", baseUrl).putBoolean("polish", polish).apply()
 
     companion object {
         fun load(prefs: SharedPreferences) = TranslateSettings(
@@ -56,6 +59,7 @@ data class TranslateSettings(
             prefs.getString("model", DEFAULT_MODEL)!!,
             prefs.getString("baseUrl", DEFAULT_BASE_URL)!!,
             prefs.getString("glossary", "")!!,
+            prefs.getBoolean("polish", false),
         )
     }
 }
@@ -144,7 +148,15 @@ private fun ask(
 ): Translated {
     if (settings.ai) {
         if (settings.key.isBlank()) throw TranslateError("Add an API key first")
-        return translateWithContext(lines, source, settings.targetName, { askModel(settings, it) }, cancelled, progress = progress)
+        // With a second pass, each one fills half of the progress bar.
+        val share = if (settings.polish) 2 else 1
+        val draft = translateWithContext(lines, source, settings.targetName, { askModel(settings, it) }, cancelled, progress = { progress(it / share) })
+        if (!settings.polish || cancelled()) return draft
+        val better = polishTranslation(
+            lines, draft.lines, settings.targetName, settings.glossary, { askModel(settings, it) }, cancelled,
+            progress = { progress((lines.size + it) / 2) },
+        )
+        return Translated(better, draft.failed)
     }
     val out = translateInGroups(
         lines,

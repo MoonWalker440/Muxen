@@ -231,6 +231,7 @@ fun HomeScreen(
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             quick.forEach { tool -> AssistChip(onClick = { ToolJobs.openTool(tool.id) }, label = { Text(tool.title) }) }
             AssistChip(onClick = onOcr, label = { Text("Hard-sub OCR") })
+            AssistChip(onClick = { Workflows.open.value = true }, label = { Text("Workflow") })
         }
 
         Panel(tinted = true) {

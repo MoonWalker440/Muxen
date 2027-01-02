@@ -2,6 +2,8 @@
 
 package com.krish.subextractor
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Switch
 import com.krish.subextractor.ui.components.FilledTonalButton
 import com.krish.subextractor.ui.components.OutlinedButton
 import com.krish.subextractor.ui.components.Button
@@ -297,6 +299,13 @@ internal fun TranslationCard(settings: TranslateSettings, enabled: Boolean, onCh
                     style = MaterialTheme.typography.bodySmall,
                 )
                 return@Column
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Second pass")
+                    Text("Checks names, pronouns and tense again. Twice the requests.", style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(settings.polish, { onChange(settings.copy(polish = it)) }, enabled = enabled)
             }
             OutlinedTextField(
                 value = settings.key,

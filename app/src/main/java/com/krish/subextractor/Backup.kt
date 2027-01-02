@@ -43,7 +43,7 @@ object SaveFolder {
 
 /** Presets, glossary, favourites and choices as one file. Keys, tokens and folders are left out. */
 object Backup {
-    private val FILES = listOf("settings", "presets", "tools")
+    private val FILES = listOf("settings", "presets", "tools", "workflows")
     private val SKIP = setOf("key", "pixeldrainKey", "botToken", "tmdbKey", "sttKey", "serverPassword", "outputTree")
 
     private fun secret(name: String) = name in SKIP || name.endsWith(".key")

@@ -24,7 +24,7 @@ fun timeLeft(elapsedMs: Long, from: Float, now: Float): String {
 
 private val HUB_IDS = mapOf(
     Hub.MUX to "preset fonts check rename table copysetup mp4 bluray scenes titles command editions skips append tags nfo splitsize release trim join season server unpack",
-    Hub.SUBTITLES to "clean dual glossary pgs snap studio styles transcribe proof sidebyside signs subconvert fontsmall speechsnap subdiff crosstime sync fps",
+    Hub.SUBTITLES to "clean dual glossary pgs snap studio styles transcribe proof sidebyside signs subconvert fontsmall speechsnap subdiff crosstime sync fps translatesub",
     Hub.VIDEO to "samples compress burn encode exact sdr rotate seasonclean gif speed shots play guard estimate",
     Hub.AUDIO to "audio delay delaylive silence levels drift spectrum",
     Hub.LINKS to "upload streamremux feed drive",
@@ -35,7 +35,7 @@ private val HUB_IDS = mapOf(
 fun hubOf(id: String): Hub = HUB_IDS[id] ?: Hub.MUX
 
 private val HEAVY = "burn encode compress exact sdr rotate speed gif audio levels silence seasonclean transcribe pgs score".split(' ').toSet()
-private val ONLINE = "upload titles transcribe proof streamremux feed drive server".split(' ').toSet()
+private val ONLINE = "upload titles transcribe proof streamremux feed drive server translatesub".split(' ').toSet()
 
 /** Re-encodes or works through the whole picture or sound, so it takes a while. */
 fun isHeavy(id: String) = id in HEAVY

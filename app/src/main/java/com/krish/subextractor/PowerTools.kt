@@ -486,7 +486,29 @@ private fun ToolRun.estimate(): String {
         "Based on one sample from the first file, so treat it as a rough guide."
 }
 
+private fun ToolRun.translateSub(): String {
+    val source = file("subtitle")
+    val settings = TranslateSettings.load(context.getSharedPreferences("settings", 0))
+    if (settings.target.isEmpty()) throw IOException("Choose a language once under Subtitles → Translate.")
+    TranslationMemory.load(context)
+    val extension = source.extension.lowercase().ifEmpty { "srt" }
+    val doc = parseSubtitle(decodeSubtitle(source.readBytes()), extension)
+    if (doc.texts.isEmpty()) throw IOException("No subtitle text found in ${source.name}.")
+    val total = doc.texts.size
+    val result = translate(doc.texts, languageOf(doc.texts.joinToString("")), settings, cancelled) {
+        status("Translating $it of $total", it.toFloat() / total)
+    }
+    if (cancelled()) return ""
+    val target = out("${source.nameWithoutExtension}.${settings.target}.$extension")
+    target.writeText(doc.render(result.lines))
+    val left = if (result.failed > 0) " (${result.failed} lines left untranslated)" else ""
+    return "Saved to " + publish(target) + left
+}
+
 val POWER_TOOLS: List<Tool> = listOf(
+    Tool("translatesub", "Subtitles", "Translate subtitles", "Uses the language set under Subtitles", "Translate", listOf(
+        Field("subtitle", "Subtitle file", Kind.FILE),
+    )) { translateSub() },
     Tool("estimate", "Video and audio", "Size and time estimate", "Before a long encode", "Estimate", listOf(
         several("Videos"), Field("codec", "Codec", Kind.CHOICE, listOf("HEVC", "H.264"), "HEVC"),
         Field("quality", "Quality", Kind.CHOICE, listOf("60 balanced", "45 small", "75 high", "90 very high"), "60 balanced"),

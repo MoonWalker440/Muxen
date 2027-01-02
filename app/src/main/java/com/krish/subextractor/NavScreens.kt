@@ -243,6 +243,20 @@ fun PresetsScreen() {
                 }
             }
         }
+        val flows = remember(version) { Workflows.saved(context) }
+        Panel {
+            Column(Modifier.fillMaxWidth().clickable { Workflows.open.value = true }.padding(vertical = 6.dp)) {
+                Text("Workflows", style = MaterialTheme.typography.titleSmall)
+                Text("Chain tools step by step", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+            flows.forEach { (name, steps) ->
+                HorizontalDivider()
+                Column(Modifier.fillMaxWidth().clickable { Workflows.load(name, steps) }.padding(vertical = 6.dp)) {
+                    Text(name, style = MaterialTheme.typography.titleSmall)
+                    Text("${steps.size} steps", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+            }
+        }
         Panel {
             Text("Results are saved to: $folder")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -292,6 +306,8 @@ fun AppDrawer(open: Boolean, onPurge: () -> Unit, onSettings: () -> Unit, onAbou
     ModalDrawerSheet {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 16.dp)) {
             Text("Muxen", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 28.dp, vertical = 8.dp))
+            item("Workflow builder") { Workflows.open.value = true }
+            item("Wi-Fi drop") { WifiDrop.open.value = true }
             item("Name glossary") { ToolJobs.openTool("glossary") }
             item("Font finder") { ToolJobs.openTool("fonts") }
             item("Feeds and link lists") { ToolJobs.openTool("feed") }
@@ -325,7 +341,7 @@ private fun runningJobs(): List<Running> {
     val extracting by Jobs.list.collectAsState()
     val extractRunning by Jobs.running.collectAsState()
     return listOfNotNull(
-        TOOLS.firstOrNull { it.id == tool.running }?.let { Running(it.title, tool.status, tool.fraction, true) },
+        tool.running?.let { Running(tool.title, tool.status, tool.fraction, true) },
         (mux as? JobStatus.Running)?.let { Running(it.title, it.detail, it.progress, false) },
         extracting.firstOrNull { extractRunning && it.active }?.let { Running(it.name, it.status, it.progress, false) },
     )
