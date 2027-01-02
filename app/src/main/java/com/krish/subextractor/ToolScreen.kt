@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 package com.krish.subextractor
 
+import com.krish.subextractor.ui.components.FilePreview
 import com.krish.subextractor.ui.components.OutlinedButton
 import com.krish.subextractor.ui.components.Button
 import android.content.Context
@@ -246,19 +247,22 @@ private fun FieldInput(field: Field, values: MutableMap<String, String>, files: 
             val one = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { picked(listOfNotNull(it)) }
             val many = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { picked(it) }
             val chosen = files[field.key].orEmpty()
-            OutlinedButton(
-                onClick = { if (field.kind == Kind.FILE) one.launch(arrayOf("*/*")) else many.launch(arrayOf("*/*")) },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                val names = chosen.map { uri -> uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: "file" }
-                Text(
-                    when {
-                        chosen.isEmpty() -> field.label + if (field.optional) " (optional)" else ""
-                        chosen.size == 1 -> "${field.label}: ${names[0]}"
-                        else -> "${field.label}: ${chosen.size} files"
-                    },
-                    maxLines = 2,
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { if (field.kind == Kind.FILE) one.launch(arrayOf("*/*")) else many.launch(arrayOf("*/*")) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        when {
+                            chosen.isEmpty() -> field.label + if (field.optional) " (optional)" else ""
+                            chosen.size == 1 -> "Change ${field.label.replaceFirstChar { it.lowercase() }}"
+                            else -> "${field.label}: ${chosen.size} files"
+                        },
+                        maxLines = 2,
+                    )
+                }
+                chosen.take(12).forEach { key(it) { FilePreview(it, large = chosen.size == 1) } }
+                if (chosen.size > 12) Text("and ${chosen.size - 12} more", style = MaterialTheme.typography.bodySmall)
             }
         }
         Kind.TEXT -> OutlinedTextField(

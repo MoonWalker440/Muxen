@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 package com.krish.subextractor
 
+import com.krish.subextractor.ui.components.FilePreview
 import com.krish.subextractor.ui.components.FilledTonalButton
 import com.krish.subextractor.ui.components.Button
 import android.content.Context
@@ -75,7 +76,7 @@ fun BatchDialog(askNotifications: () -> Unit) {
             items(videos.indices.toList()) { i ->
                 Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                        Text(videos[i].second, style = MaterialTheme.typography.titleSmall)
+                        FilePreview(Uri.parse(videos[i].first), large = false)
                         if (matches[i].isEmpty()) {
                             Text("No subtitle matched, so this is skipped", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         } else {

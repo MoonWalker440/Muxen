@@ -3,6 +3,7 @@
 
 package com.krish.subextractor.ui.screens
 
+import com.krish.subextractor.ui.components.FilePreview
 import com.krish.subextractor.ui.components.FilledTonalButton
 import com.krish.subextractor.ui.components.OutlinedButton
 import androidx.compose.animation.AnimatedVisibility
@@ -894,6 +895,9 @@ private fun SourceRow(index: Int, source: SourceDraft, onRemove: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)) {
+            if (source.path.isNotEmpty() && !source.preparing) {
+                Box(Modifier.padding(end = 8.dp, bottom = 8.dp)) { FilePreview(android.net.Uri.fromFile(java.io.File(source.path)), large = false) }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(MaterialTheme.colorScheme.primaryContainer),

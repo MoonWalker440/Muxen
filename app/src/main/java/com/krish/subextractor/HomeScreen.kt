@@ -2,6 +2,7 @@
 // The Home tab: search, start from a file or a link, and the six groups of tools.
 package com.krish.subextractor
 
+import com.krish.subextractor.ui.components.FilePreview
 import com.krish.subextractor.ui.components.OutlinedButton
 import com.krish.subextractor.ui.components.Button
 import android.content.Context
@@ -266,9 +267,10 @@ fun HomeScreen(
                     value = withContext(Dispatchers.IO) { trackSummary(context, uri, name) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text("Selected file", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     IconButton(onClick = { chosen = null }) { Icon(Icons.Rounded.Close, "Remove file") }
                 }
+                FilePreview(uri)
                 if (summary.isNotEmpty()) {
                     Text(summary.joinToString("  ·  "), style = MaterialTheme.typography.bodySmall, color = colors.primary)
                 }

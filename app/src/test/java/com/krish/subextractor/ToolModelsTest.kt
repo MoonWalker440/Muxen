@@ -45,3 +45,14 @@ class EncodeRateTest {
         assertEquals(30, maxQuantizer(90))
     }
 }
+
+class CutTimesTest {
+    @Test fun anyWayOfTypingARange() {
+        val want = "00:00:01.000-00:00:13.000"
+        listOf("00:00:01,00:00:13", "00:00:01-00:00:13", "1 to 13", "0:01 – 0:13", "1s-13s").forEach { assertEquals(it, want, keepRanges(it)) }
+        assertEquals("00:01:00.000-00:02:00.000,00:05:00.000-", keepRanges("1:00-2:00, 5:00-"))
+        assertEquals(null, keepRanges("13-1"))
+        assertEquals(null, keepRanges("abc"))
+        assertEquals("00:10:00.000,00:20:00.500", splitPoints("10:00, 20:00.5"))
+    }
+}

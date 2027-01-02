@@ -1,5 +1,6 @@
 package com.krish.subextractor
 
+import com.krish.subextractor.ui.components.FilePreview
 import com.krish.subextractor.ui.components.FilledTonalButton
 import com.krish.subextractor.ui.components.OutlinedButton
 import com.krish.subextractor.ui.components.Button
@@ -157,6 +158,7 @@ fun TranslateFiles(modes: @Composable () -> Unit) {
                                 enabled = !running,
                             ) { Icon(Icons.Default.Delete, "Remove") }
                         }
+                        FilePreview(file.uri, large = false)
                         if (file.progress > 0f) LinearProgressIndicator(progress = { file.progress }, modifier = Modifier.fillMaxWidth())
                     }
                 }

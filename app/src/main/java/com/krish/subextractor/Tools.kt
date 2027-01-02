@@ -2,6 +2,8 @@
 // The tools shown under "All tools".
 package com.krish.subextractor
 
+import com.krish.subextractor.core.splitPoints
+import com.krish.subextractor.core.keepRanges
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -242,9 +244,9 @@ private fun ToolRun.trim(): String {
     val value = text("value").replace(" ", "")
     if (value.isEmpty()) throw IOException("Enter the times.")
     val split = when (text("mode")) {
-        "Keep one part" -> "parts:$value"
+        "Keep one part" -> "parts:" + (keepRanges(text("value")) ?: throw IOException("Enter a start and an end, like 00:00:01-00:00:13."))
         "Every N minutes" -> "duration:${(value.toDoubleOrNull() ?: throw IOException("Enter a number of minutes.")).times(60).toInt()}s"
-        else -> "timestamps:$value"
+        else -> "timestamps:" + (splitPoints(value) ?: throw IOException("Enter times like 00:10:00,00:20:00."))
     }
     val out = out("${source.base()} cut.mkv")
     status("Cutting")
@@ -662,7 +664,7 @@ private val BASE_TOOLS: List<Tool> = listOf(
     )) { frameRate() },
     Tool("trim", VIDEO, "Trim and split", "No re-encoding, cuts at keyframes", "Cut", listOf(
         video(), choice("mode", "Mode", "Keep one part", "Every N minutes", "At these times"),
-        Field("value", "00:01:00-00:05:00, or 10, or 00:10:00,00:20:00", Kind.TEXT),
+        Field("value", "Start-end, minutes, or split times", Kind.TEXT),
     )) { trim() },
     Tool("join", VIDEO, "Join files", "Parts or episodes, in name order", "Join", listOf(
         Field("files", "Files with the same codecs", Kind.FILES),

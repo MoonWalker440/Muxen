@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 package com.krish.subextractor
 
+import com.krish.subextractor.ui.components.FilePreview
 import com.krish.subextractor.ui.components.FilledTonalButton
 import com.krish.subextractor.ui.components.Button
 import android.content.Context
@@ -138,6 +139,7 @@ fun EditorDialog() {
             TextButton(onClick = { Editor.shift(-100) }) { Text("All −0.1s") }
             TextButton(onClick = { Editor.shift(100) }) { Text("All +0.1s") }
         }
+        state.video?.let { FilePreview(android.net.Uri.parse(it), large = false) }
         LazyColumn(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             itemsIndexed(state.cues) { index, cue ->
                 Surface(

@@ -3,6 +3,7 @@
 
 package com.krish.subextractor.ui.screens
 
+import com.krish.subextractor.ui.components.FilePreview
 import com.krish.subextractor.ui.components.FilledTonalButton
 import com.krish.subextractor.ui.components.OutlinedButton
 import com.krish.subextractor.ui.components.Button
@@ -159,6 +160,7 @@ fun InspectScreen(
             item {
                 Column(modifier = Modifier.padding(horizontal = ScreenHorizontalPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     FileInfoLine(info)
+                    java.io.File(info.fileName).takeIf { it.isFile }?.let { FilePreview(android.net.Uri.fromFile(it)) }
                     if (info.errors.isNotEmpty()) Banner(info.errors.joinToString("\n"), isError = true)
                     if (info.warnings.isNotEmpty()) Banner(info.warnings.joinToString("\n"), isWarning = true)
                     if (!report.fromMediaInfo) {
