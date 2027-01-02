@@ -27,6 +27,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val coldStart = savedInstanceState == null
+        if (coldStart) Updater.checkInBackground(this)
         setContent {
             var splash by rememberSaveable { mutableStateOf(coldStart) }
             Box {

@@ -131,6 +131,12 @@ Your media is processed right on your device, bringing powerful media engineerin
 
 ---
 
+### ⬆️ In-app updates
+- **Stable:** the APK of the latest GitHub release.
+- **Beta:** the latest passed GitHub Actions build, with a notification when there is a new one. Artifacts are downloaded through nightly.link (GitHub only serves them to signed-in users) and checked against GitHub's checksum.
+
+---
+
 ### 🎚️ Studio tools
 - Track table for many files at once, and copying one file's track setup to a whole season
 - MP4 / MOV output with fast start, unencrypted Blu-ray playlist (MPLS) import

@@ -16,5 +16,6 @@ class MkvApp : Application() {
         // Working copies left behind by a job that was killed.
         java.io.File(filesDir, "tools").deleteRecursively()
         JobManager.initialize(this)
+        Updater.schedule(this)
     }
 }

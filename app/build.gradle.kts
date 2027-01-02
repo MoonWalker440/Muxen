@@ -26,8 +26,10 @@ android {
         applicationId = "com.krish.subextractor"
         minSdk = 28
         targetSdk = 36
-        versionCode = 33
-        versionName = "2.13"
+        versionCode = 34
+        versionName = "2.14"
+        // The Actions run that built this, so beta updates know what is newer. 0 elsewhere.
+        buildConfigField("long", "CI_RUN", "${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}L")
 
         ndk {
             abiFilters += "arm64-v8a"

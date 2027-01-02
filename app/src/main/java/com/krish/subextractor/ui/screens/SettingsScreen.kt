@@ -3,6 +3,7 @@
 
 package com.krish.subextractor.ui.screens
 
+import com.krish.subextractor.UpdateSettings
 import com.krish.subextractor.ui.components.FilledTonalButton
 import com.krish.subextractor.ui.components.OutlinedButton
 import androidx.compose.foundation.clickable
@@ -154,6 +155,7 @@ fun SettingsScreen(
             if (engine.checked && !engine.ready && message != null) Banner(message, isError = true)
             TextButton(onClick = onRefreshEngine) { Text("Check again") }
         }
+        Section("Updates") { UpdateSettings() }
         Section("App") {
             Link("About Muxen", onOpenAbout)
             Link("Licences and source") { showLicenses = true }

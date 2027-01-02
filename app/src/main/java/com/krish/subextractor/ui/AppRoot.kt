@@ -15,6 +15,7 @@ import com.krish.subextractor.PresetsScreen
 import com.krish.subextractor.SearchDialog
 import com.krish.subextractor.AppDrawer
 import com.krish.subextractor.RunningStrip
+import com.krish.subextractor.UpdateStrip
 import com.krish.subextractor.Job
 import com.krish.subextractor.Jobs
 import com.krish.subextractor.ui.theme.Accent
@@ -498,6 +499,7 @@ private fun AppShell(viewModel: AppViewModel) {
                         }
                     }
                     if (tab != AppDestination.Tasks) RunningStrip { viewModel.navigate(AppDestination.Tasks) }
+                    UpdateStrip()
                     NavigationBar {
                         TABS.forEach { item ->
                             NavigationBarItem(
